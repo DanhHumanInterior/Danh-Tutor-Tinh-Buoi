@@ -8,6 +8,8 @@
 
   const DEFAULT_SHEET_URL =
     "https://docs.google.com/spreadsheets/d/16j78i6Q1Nr2esOnxjsqnYQCbsNiO_7Q1BoGHejhfqHk/edit";
+  const DEFAULT_API_URL =
+    "https://script.google.com/macros/s/AKfycbwUo7hCteq1aOoi1mx6isy_vFmVn06gOqtpsn5l3tERGxPRroL1Pp8jFjy9qmKQOf1c/exec";
 
   const CODE_GS_SNIPPET = `// Dán vào Tiện ích mở rộng -> Apps Script trên Google Sheet tài khoản Danhxaynha
 const SECRET_PIN = "";
@@ -30,7 +32,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     sessions: [],
     pendingQueue: [],
     settings: {
-      apiUrl: "",
+      apiUrl: DEFAULT_API_URL,
       pin: "",
       sheetUrl: DEFAULT_SHEET_URL
     },
@@ -158,7 +160,12 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         if (Array.isArray(parsed.sessions)) state.sessions = parsed.sessions;
         if (Array.isArray(parsed.pendingQueue)) state.pendingQueue = parsed.pendingQueue;
         if (parsed.settings) {
-          state.settings = { ...state.settings, ...parsed.settings };
+          state.settings = {
+            ...state.settings,
+            ...parsed.settings,
+            apiUrl: parsed.settings.apiUrl || DEFAULT_API_URL,
+            sheetUrl: parsed.settings.sheetUrl || DEFAULT_SHEET_URL
+          };
         }
       }
     } catch (err) {
