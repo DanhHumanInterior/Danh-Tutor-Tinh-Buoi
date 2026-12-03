@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.1.0";
+  const APP_VERSION = "1.2.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -47,6 +47,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     selectedClassId: null,
     activeTab: "checkin",
     syncing: false,
+    checkingIn: false,
+    savingClass: false,
+    draftCheckinNote: "",
     lastSyncError: "",
     lastSyncAt: 0
   };
@@ -282,7 +285,10 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     return data;
   }
 
+  let localMutationEpoch = 0;
+
   async function queueAndSync(actionPayload) {
+    localMutationEpoch += 1;
     if (!state.settings.apiUrl) {
       state.pendingQueue.push(actionPayload);
       saveState();
@@ -295,6 +301,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       renderSyncStatus();
       await postToAppsScript(actionPayload);
       state.lastSyncError = "";
+      state.lastSyncAt = Date.now();
       if (state.pendingQueue.length > 0) {
         await flushPendingQueue();
       }
@@ -331,10 +338,15 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       renderSyncStatus();
       return;
     }
+    if (state.syncing && !pushLocalFirst) {
+      return { ok: true, skipped: true };
+    }
 
     state.syncing = true;
     state.lastSyncError = "";
     renderSyncStatus();
+
+    const startEpoch = localMutationEpoch;
 
     try {
       if (state.pendingQueue.length > 0) {
@@ -356,16 +368,19 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Không thể đọc Google Sheet");
 
-      if (state.pendingQueue.length === 0) {
-        if (Array.isArray(data.classes)) state.classes = data.classes;
-        if (Array.isArray(data.sessions)) state.sessions = data.sessions;
-      } else {
-        if (Array.isArray(data.classes)) state.classes = mergeById(state.classes, data.classes);
-        if (Array.isArray(data.sessions)) state.sessions = mergeById(state.sessions, data.sessions);
+      // Nếu người dùng vừa có thao tác cục bộ trong lúc đang tải getAll, bỏ qua ghi đè để tránh chớp mất dữ liệu mới
+      if (localMutationEpoch === startEpoch) {
+        if (state.pendingQueue.length === 0) {
+          if (Array.isArray(data.classes)) state.classes = data.classes;
+          if (Array.isArray(data.sessions)) state.sessions = data.sessions;
+        } else {
+          if (Array.isArray(data.classes)) state.classes = mergeById(state.classes, data.classes);
+          if (Array.isArray(data.sessions)) state.sessions = mergeById(state.sessions, data.sessions);
+        }
+        state.lastSyncAt = Date.now();
+        saveState();
+        renderAll();
       }
-      state.lastSyncAt = Date.now();
-      saveState();
-      renderAll();
       return { ok: true };
     } catch (err) {
       state.lastSyncError = err.message;
@@ -597,23 +612,33 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
              </div>`
           : "";
 
-      heroContainer.innerHTML = `
-        <div class="hero-card ${cardClass}">
-          <div class="match-banner ${bannerClass}">${escapeHtml(matchLabel)}</div>
-          <h2 class="hero-class-name">${escapeHtml(cls.name)}</h2>
-          ${cls.studentInfo ? `<p class="item-sub" style="margin-top:4px;">${escapeHtml(cls.studentInfo)}</p>` : ""}
-          <div class="hero-meta">
-            <span class="badge badge-green">${formatVnd(cls.tuitionFee)} / buổi</span>
-            <span class="badge ${activeMatch.inRadius ? "badge-green" : "badge-blue"}">${escapeHtml(distText)}</span>
-            <span class="badge ${activeSlot ? "badge-amber" : "badge-neutral"}">${escapeHtml(slotText)}</span>
+      const currentNoteEl = document.getElementById("checkinNoteInput");
+      if (currentNoteEl) {
+        state.draftCheckinNote = currentNoteEl.value;
+      }
+      const isEditingNote = Boolean(
+        document.activeElement && document.activeElement.id === "checkinNoteInput"
+      );
+
+      if (!isEditingNote) {
+        heroContainer.innerHTML = `
+          <div class="hero-card ${cardClass}">
+            <div class="match-banner ${bannerClass}">${escapeHtml(matchLabel)}</div>
+            <h2 class="hero-class-name">${escapeHtml(cls.name)}</h2>
+            ${cls.studentInfo ? `<p class="item-sub" style="margin-top:4px;">${escapeHtml(cls.studentInfo)}</p>` : ""}
+            <div class="hero-meta">
+              <span class="badge badge-green">${formatVnd(cls.tuitionFee)} / buổi</span>
+              <span class="badge ${activeMatch.inRadius ? "badge-green" : "badge-blue"}">${escapeHtml(distText)}</span>
+              <span class="badge ${activeSlot ? "badge-amber" : "badge-neutral"}">${escapeHtml(slotText)}</span>
+            </div>
+            ${alreadyHtml}
+            <input type="text" class="checkin-note-input" id="checkinNoteInput" value="${escapeHtml(state.draftCheckinNote)}" placeholder="Ghi chú buổi học (tuỳ chọn, VD: Dạy bù, ôn thi...)" autocomplete="off" />
+            <button type="button" class="btn-checkin" id="doCheckinBtn">
+              CHẤM BUỔI NGAY
+            </button>
           </div>
-          ${alreadyHtml}
-          <input type="text" class="checkin-note-input" id="checkinNoteInput" placeholder="Ghi chú buổi học (tuỳ chọn, VD: Dạy bù, ôn thi...)" />
-          <button type="button" class="btn-checkin" id="doCheckinBtn">
-            CHẤM BUỔI NGAY
-          </button>
-        </div>
-      `;
+        `;
+      }
 
       // Render other classes for quick switching
       quickList.innerHTML = ranked
@@ -865,16 +890,20 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
   // --- Actions ---
   async function handleCheckin() {
+    if (state.checkingIn) return;
     const ranked = getRankedMatches();
     const match = ranked.find((m) => m.cls.id === state.selectedClassId) || ranked[0];
     if (!match) return;
 
+    state.checkingIn = true;
     const btn = document.getElementById("doCheckinBtn");
     const noteEl = document.getElementById("checkinNoteInput");
-    const note = noteEl ? noteEl.value.trim() : "";
+    const note = (noteEl ? noteEl.value : state.draftCheckinNote || "").trim();
 
-    btn.disabled = true;
-    btn.textContent = "Đang lưu buổi học...";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Đang lưu buổi học...";
+    }
 
     try {
       // Refresh GPS quickly if not currently available
@@ -909,21 +938,24 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         note
       };
 
+      state.draftCheckinNote = "";
+      if (noteEl) noteEl.value = "";
       state.sessions.unshift(session);
       saveState();
       renderAll();
 
       const synced = await queueAndSync({ action: "addSession", data: session });
-      if (noteEl) noteEl.value = "";
       showToast(
         synced
           ? `Đã chấm buổi "${cls.name}" và lưu lên Google Sheet!`
           : `Đã chấm buổi "${cls.name}" trên máy${state.settings.apiUrl ? " (sẽ tự đồng bộ)" : ""}!`
       );
     } finally {
-      if (document.getElementById("doCheckinBtn")) {
-        document.getElementById("doCheckinBtn").disabled = false;
-        document.getElementById("doCheckinBtn").textContent = "CHẤM BUỔI NGAY";
+      state.checkingIn = false;
+      const freshBtn = document.getElementById("doCheckinBtn");
+      if (freshBtn) {
+        freshBtn.disabled = false;
+        freshBtn.textContent = "CHẤM BUỔI NGAY";
       }
     }
   }
@@ -994,18 +1026,48 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
   async function saveClassForm(e) {
     e.preventDefault();
+    if (state.savingClass) return;
+
     const id = document.getElementById("clsId").value || uid("cls");
     const name = document.getElementById("clsName").value.trim();
-    const tuitionFee = Number(document.getElementById("clsTuition").value) || 0;
+    const tuitionRaw = document.getElementById("clsTuition").value.trim();
+    const tuitionFee = Number(tuitionRaw);
     const studentInfo = document.getElementById("clsStudentInfo").value.trim();
-    const latRaw = document.getElementById("clsLat").value.trim();
-    const lngRaw = document.getElementById("clsLng").value.trim();
-    const radiusMeters = Number(document.getElementById("clsRadius").value) || 150;
+    const latRaw = document.getElementById("clsLat").value.trim().replace(",", ".");
+    const lngRaw = document.getElementById("clsLng").value.trim().replace(",", ".");
+    const radiusMeters = Math.max(30, Number(document.getElementById("clsRadius").value) || 150);
     const addressNote = document.getElementById("clsAddressNote").value.trim();
 
     if (!name) {
       showToast("Vui lòng nhập tên lớp!");
+      document.getElementById("clsName").focus();
       return;
+    }
+
+    if (tuitionRaw === "" || Number.isNaN(tuitionFee) || tuitionFee < 0) {
+      showToast("Vui lòng nhập học phí hợp lệ!");
+      document.getElementById("clsTuition").focus();
+      return;
+    }
+
+    let parsedLat = null;
+    let parsedLng = null;
+    if (latRaw !== "" || lngRaw !== "") {
+      parsedLat = Number(latRaw);
+      parsedLng = Number(lngRaw);
+      if (
+        latRaw === "" ||
+        lngRaw === "" ||
+        Number.isNaN(parsedLat) ||
+        Number.isNaN(parsedLng) ||
+        parsedLat < -90 ||
+        parsedLat > 90 ||
+        parsedLng < -180 ||
+        parsedLng > 180
+      ) {
+        showToast("Toạ độ GPS chưa hợp lệ (cần cả Vĩ độ và Kinh độ).");
+        return;
+      }
     }
 
     const schedules = DAY_ORDER.filter((d) => Boolean(modalSchedules[d])).map((d) => ({
@@ -1014,37 +1076,55 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       endTime: modalSchedules[d].endTime || "19:30"
     }));
 
-    const existing = state.classes.find((c) => c.id === id);
-    const nowIso = new Date().toISOString();
-    const clsObj = {
-      id,
-      name,
-      studentInfo,
-      tuitionFee,
-      schedules,
-      lat: latRaw === "" ? null : Number(latRaw),
-      lng: lngRaw === "" ? null : Number(lngRaw),
-      radiusMeters,
-      addressNote,
-      active: true,
-      createdAt: existing ? existing.createdAt : nowIso,
-      updatedAt: nowIso
-    };
-
-    const idx = state.classes.findIndex((c) => c.id === id);
-    if (idx >= 0) {
-      state.classes[idx] = clsObj;
-    } else {
-      state.classes.push(clsObj);
+    for (const s of schedules) {
+      const startMin = timeToMinutes(s.startTime);
+      const endMin = timeToMinutes(s.endTime);
+      if (startMin === null || endMin === null || endMin <= startMin) {
+        showToast(`Giờ kết thúc của ${DAY_SHORT[s.dayOfWeek]} phải sau giờ bắt đầu.`);
+        return;
+      }
     }
 
-    state.selectedClassId = clsObj.id;
-    saveState();
-    closeModal("classModal");
-    renderAll();
+    state.savingClass = true;
+    const submitBtn = document.getElementById("saveClassSubmitBtn");
+    if (submitBtn) submitBtn.disabled = true;
 
-    const synced = await queueAndSync({ action: "upsertClass", data: clsObj });
-    showToast(synced ? `Đã lưu lớp "${name}" lên Google Sheet!` : `Đã lưu lớp "${name}"!`);
+    try {
+      const existing = state.classes.find((c) => c.id === id);
+      const nowIso = new Date().toISOString();
+      const clsObj = {
+        id,
+        name,
+        studentInfo,
+        tuitionFee,
+        schedules,
+        lat: parsedLat,
+        lng: parsedLng,
+        radiusMeters,
+        addressNote,
+        active: true,
+        createdAt: existing ? existing.createdAt : nowIso,
+        updatedAt: nowIso
+      };
+
+      const idx = state.classes.findIndex((c) => c.id === id);
+      if (idx >= 0) {
+        state.classes[idx] = clsObj;
+      } else {
+        state.classes.push(clsObj);
+      }
+
+      state.selectedClassId = clsObj.id;
+      saveState();
+      closeModal("classModal");
+      renderAll();
+
+      const synced = await queueAndSync({ action: "upsertClass", data: clsObj });
+      showToast(synced ? `Đã lưu lớp "${name}" lên Google Sheet!` : `Đã lưu lớp "${name}"!`);
+    } finally {
+      state.savingClass = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 
   // --- Settings Modal ---
@@ -1074,6 +1154,41 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
   function closeModal(id) {
     document.getElementById(id).classList.add("hidden");
+  }
+
+  function confirmDialog(title, message, okLabel = "Xoá") {
+    return new Promise((resolve) => {
+      const modal = document.getElementById("confirmModal");
+      const titleEl = document.getElementById("confirmModalTitle");
+      const msgEl = document.getElementById("confirmModalMessage");
+      const okBtn = document.getElementById("confirmOkBtn");
+      const cancelBtn = document.getElementById("confirmCancelBtn");
+      const cancelIconBtn = document.getElementById("confirmCancelIconBtn");
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      okBtn.textContent = okLabel;
+      modal.classList.remove("hidden");
+
+      const finish = (result) => {
+        modal.classList.add("hidden");
+        okBtn.removeEventListener("click", onOk);
+        cancelBtn.removeEventListener("click", onCancel);
+        cancelIconBtn.removeEventListener("click", onCancel);
+        modal.removeEventListener("click", onBackdrop);
+        resolve(result);
+      };
+      const onOk = () => finish(true);
+      const onCancel = () => finish(false);
+      const onBackdrop = (ev) => {
+        if (ev.target === modal) finish(false);
+      };
+
+      okBtn.addEventListener("click", onOk);
+      cancelBtn.addEventListener("click", onCancel);
+      cancelIconBtn.addEventListener("click", onCancel);
+      modal.addEventListener("click", onBackdrop);
+    });
   }
 
   function loadDemoData() {
@@ -1190,8 +1305,14 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     document.getElementById("syncStatusPill").addEventListener("click", openSettingsModal);
     document.getElementById("openSettingsBtn").addEventListener("click", openSettingsModal);
 
-    // Checkin tab delegation
-    document.getElementById("panel-checkin").addEventListener("click", async (e) => {
+    // Checkin tab delegation & preserve typed note across background re-renders
+    const checkinPanel = document.getElementById("panel-checkin");
+    checkinPanel.addEventListener("input", (e) => {
+      if (e.target.id === "checkinNoteInput") {
+        state.draftCheckinNote = e.target.value;
+      }
+    });
+    checkinPanel.addEventListener("click", async (e) => {
       const target = e.target;
       if (target.id === "doCheckinBtn") {
         await handleCheckin();
@@ -1217,7 +1338,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       } else if (btn.dataset.deleteClass) {
         const id = btn.dataset.deleteClass;
         const cls = state.classes.find((c) => c.id === id);
-        if (!cls || !confirm(`Xoá lớp "${cls.name}"? (Lịch sử đã chấm vẫn được giữ lại)`)) return;
+        if (!cls) return;
+        const ok = await confirmDialog("Xoá lớp học", `Xoá lớp "${cls.name}"? Lịch sử các buổi đã chấm vẫn được giữ lại.`);
+        if (!ok) return;
         state.classes = state.classes.filter((c) => c.id !== id);
         saveState();
         renderAll();
@@ -1247,7 +1370,8 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       const delBtn = e.target.closest("[data-delete-session]");
       if (!delBtn) return;
       const id = delBtn.dataset.deleteSession;
-      if (!confirm("Xoá bản ghi chấm buổi này?")) return;
+      const ok = await confirmDialog("Xoá buổi dạy", "Bạn có chắc muốn xoá bản ghi chấm buổi này?");
+      if (!ok) return;
       state.sessions = state.sessions.filter((s) => s.id !== id);
       saveState();
       renderAll();
@@ -1265,13 +1389,32 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
     });
     document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      if (backdrop.id === "confirmModal") return;
       backdrop.addEventListener("click", (e) => {
         if (e.target === backdrop) backdrop.classList.add("hidden");
       });
     });
 
+    // Keep focused input centered above iOS keyboard inside modals
+    document.querySelectorAll(".modal-card").forEach((card) => {
+      card.addEventListener("focusin", (e) => {
+        const el = e.target;
+        if (el && (el.tagName === "INPUT" || el.tagName === "SELECT")) {
+          setTimeout(() => {
+            el.scrollIntoView({ block: "center", behavior: "smooth" });
+          }, 260);
+        }
+      });
+    });
+
     // Class modal interactive fields
     document.getElementById("clsTuition").addEventListener("input", updateTuitionPreview);
+    document.getElementById("tuitionPresets").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-tuition]");
+      if (!chip) return;
+      document.getElementById("clsTuition").value = chip.dataset.tuition;
+      updateTuitionPreview();
+    });
     document.getElementById("clsMapsInput").addEventListener("input", (e) => {
       const coords = parseCoordinatesFromInput(e.target.value);
       if (coords) {

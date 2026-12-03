@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Danh Tutor Tính Buổi</title>
   <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Danh Tutor" />
+  <meta name="format-detection" content="telephone=no" />
   <meta name="description" content="Web app chấm buổi dạy gia sư tự động định vị GPS, quản lý lớp học, lịch dạy và học phí đồng bộ Google Sheets." />
   <link rel="manifest" href="manifest.json" />
 
@@ -182,27 +186,35 @@
   <!-- MODAL: ADD / EDIT CLASS -->
   <div class="modal-backdrop hidden" id="classModal" role="dialog" aria-modal="true" aria-labelledby="classModalTitle">
     <div class="modal-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <h2 id="classModalTitle">Thêm lớp mới</h2>
         <button type="button" class="icon-btn-sm" data-close-modal="classModal" aria-label="Đóng">&times;</button>
       </div>
-      <form id="classForm" class="modal-body">
+      <form id="classForm" class="modal-body" novalidate>
         <input type="hidden" id="clsId" />
 
         <div class="field">
           <label for="clsName">Tên lớp <span class="req">*</span></label>
-          <input type="text" id="clsName" placeholder="VD: Toán 9 - Bé Minh" required />
+          <input type="text" id="clsName" placeholder="VD: Toán 9 - Bé Minh" autocomplete="off" required />
         </div>
 
         <div class="field-row">
           <div class="field">
             <label for="clsTuition">Học phí / buổi (VNĐ) <span class="req">*</span></label>
-            <input type="number" id="clsTuition" min="0" step="1000" placeholder="250000" required />
+            <input type="number" id="clsTuition" inputmode="numeric" min="0" step="1000" placeholder="250000" required />
             <span class="field-hint" id="clsTuitionPreview">0đ / buổi</span>
+            <div class="quick-chips" id="tuitionPresets">
+              <button type="button" class="quick-chip" data-tuition="150000">150k</button>
+              <button type="button" class="quick-chip" data-tuition="200000">200k</button>
+              <button type="button" class="quick-chip" data-tuition="250000">250k</button>
+              <button type="button" class="quick-chip" data-tuition="300000">300k</button>
+              <button type="button" class="quick-chip" data-tuition="350000">350k</button>
+            </div>
           </div>
           <div class="field">
             <label for="clsStudentInfo">Học sinh / Phụ huynh</label>
-            <input type="text" id="clsStudentInfo" placeholder="VD: Chị Lan - P.702" />
+            <input type="text" id="clsStudentInfo" placeholder="VD: Chị Lan - P.702" autocomplete="off" />
           </div>
         </div>
 
@@ -237,35 +249,37 @@
             <input
               type="text"
               id="clsMapsInput"
-              placeholder="Dán link Google Maps hoặc nhập: 10.7769, 106.7009"
+              placeholder="Dán link Google Maps hoặc 10.7769, 106.7009"
+              autocomplete="off"
+              autocapitalize="off"
             />
             <span class="field-hint">Mẹo: Đứng tại nhà phụ huynh và bấm "Lấy vị trí hiện tại", hoặc dán link Google Maps.</span>
           </div>
           <div class="field-row">
             <div class="field">
               <label for="clsLat">Vĩ độ (Lat)</label>
-              <input type="number" step="any" id="clsLat" placeholder="10.7769" />
+              <input type="text" inputmode="decimal" id="clsLat" placeholder="10.7769" autocomplete="off" />
             </div>
             <div class="field">
               <label for="clsLng">Kinh độ (Lng)</label>
-              <input type="number" step="any" id="clsLng" placeholder="106.7009" />
+              <input type="text" inputmode="decimal" id="clsLng" placeholder="106.7009" autocomplete="off" />
             </div>
           </div>
           <div class="field-row">
             <div class="field">
               <label for="clsRadius">Bán kính nhận diện (m)</label>
-              <input type="number" id="clsRadius" min="30" max="2000" step="10" value="150" />
+              <input type="number" inputmode="numeric" id="clsRadius" min="30" max="2000" step="10" value="150" />
             </div>
             <div class="field">
               <label for="clsAddressNote">Địa chỉ gợi nhớ</label>
-              <input type="text" id="clsAddressNote" placeholder="VD: 123 Nguyễn Trãi, Q.5" />
+              <input type="text" id="clsAddressNote" placeholder="VD: 123 Nguyễn Trãi, Q.5" autocomplete="off" />
             </div>
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="classModal">Huỷ</button>
-          <button type="submit" class="btn btn-primary">Lưu lớp học</button>
+          <button type="submit" class="btn btn-primary" id="saveClassSubmitBtn">Lưu lớp học</button>
         </div>
       </form>
     </div>
@@ -274,6 +288,7 @@
   <!-- MODAL: GOOGLE SETTINGS -->
   <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <h2 id="settingsModalTitle">Kết nối Google Sheet (Danhxaynha)</h2>
         <button type="button" class="icon-btn-sm" data-close-modal="settingsModal" aria-label="Đóng">&times;</button>
@@ -325,6 +340,24 @@
           </ol>
           <button type="button" class="btn btn-soft btn-sm" id="copyCodeGsBtn">Sao chép mã Code.gs</button>
         </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM ACTION -->
+  <div class="modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal-card modal-card-compact">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="confirmModalTitle">Xác nhận</h2>
+        <button type="button" class="icon-btn-sm" id="confirmCancelIconBtn" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" style="margin:0 0 16px;"></p>
+        <div class="modal-footer" style="margin-top:0;">
+          <button type="button" class="btn btn-outline" id="confirmCancelBtn">Huỷ</button>
+          <button type="button" class="btn btn-danger" id="confirmOkBtn">Xoá</button>
+        </div>
       </div>
     </div>
   </div>

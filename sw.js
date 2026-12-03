@@ -1,4 +1,4 @@
-const CACHE_NAME = "danh-tutor-v1.1.0";
+const CACHE_NAME = "danh-tutor-v1.2.0";
 const APP_SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json"];
 
 self.addEventListener("install", (event) => {

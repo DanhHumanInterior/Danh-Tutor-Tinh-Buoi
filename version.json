@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "updatedAt": "2026-12-03T11:28:00+07:00",
-  "notes": "Tự động đồng bộ khi có mạng/mở lại app, hỗ trợ đồng bộ xoá 2 chiều và tự kiểm tra cập nhật phiên bản mới."
+  "version": "1.2.0",
+  "updatedAt": "2026-12-03T11:40:00+07:00",
+  "notes": "Tối ưu giao diện iPhone 17 Pro Max (safe-area, chống tràn/crop, animation mượt 120Hz, bảo toàn nội dung đang nhập)."
 }
