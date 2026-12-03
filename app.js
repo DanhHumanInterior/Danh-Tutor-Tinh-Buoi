@@ -1,0 +1,1377 @@
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
+  const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+  const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+  const DEFAULT_SHEET_URL =
+    "https://docs.google.com/spreadsheets/d/16j78i6Q1Nr2esOnxjsqnYQCbsNiO_7Q1BoGHejhfqHk/edit";
+
+  const CODE_GS_SNIPPET = `// Dán vào Tiện ích mở rộng -> Apps Script trên Google Sheet tài khoản Danhxaynha
+const SECRET_PIN = "";
+const SHEET_CLASSES = "LopHoc";
+const SHEET_SESSIONS = "ChamBuoi";
+const CLASS_HEADERS = ["id","name","studentInfo","tuitionFee","schedulesJson","lat","lng","radiusMeters","addressNote","active","createdAt","updatedAt"];
+const SESSION_HEADERS = ["id","classId","className","tuitionFee","date","time","dayLabel","scheduleSlot","checkedAtIso","lat","lng","accuracy","distanceMeters","mapsUrl","note"];
+function ensureSheets_(){const ss=SpreadsheetApp.getActiveSpreadsheet();let c=ss.getSheetByName(SHEET_CLASSES)||ss.insertSheet(SHEET_CLASSES);if(c.getLastRow()===0){c.appendRow(CLASS_HEADERS);c.getRange(1,1,1,CLASS_HEADERS.length).setFontWeight("bold");c.setFrozenRows(1);}let s=ss.getSheetByName(SHEET_SESSIONS)||ss.insertSheet(SHEET_SESSIONS);if(s.getLastRow()===0){s.appendRow(SESSION_HEADERS);s.getRange(1,1,1,SESSION_HEADERS.length).setFontWeight("bold");s.setFrozenRows(1);}return{c,s};}
+function checkPin_(p){return !SECRET_PIN || String(p||"")===String(SECRET_PIN);}
+function out_(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}
+function read_(sh,h){const lr=sh.getLastRow();if(lr<=1)return[];return sh.getRange(2,1,lr-1,h.length).getValues().filter(r=>r.some(v=>v!=="")).map(r=>{const o={};h.forEach((k,i)=>o[k]=r[i]);return o;});}
+function findRow_(sh,id){const lr=sh.getLastRow();if(lr<=1)return-1;const ids=sh.getRange(2,1,lr-1,1).getValues();for(let i=0;i<ids.length;i++)if(String(ids[i][0])===String(id))return i+2;return-1;}
+function serC_(c){return[c.id||"",c.name||"",c.studentInfo||"",Number(c.tuitionFee)||0,typeof c.schedules==="string"?c.schedules:JSON.stringify(c.schedules||[]),c.lat??"",c.lng??"",Number(c.radiusMeters)||150,c.addressNote||"",c.active!==false,c.createdAt||new Date().toISOString(),c.updatedAt||new Date().toISOString()];}
+function serS_(s){return[s.id||"",s.classId||"",s.className||"",Number(s.tuitionFee)||0,s.date||"",s.time||"",s.dayLabel||"",s.scheduleSlot||"",s.checkedAtIso||new Date().toISOString(),s.lat??"",s.lng??"",s.accuracy??"",s.distanceMeters??"",s.mapsUrl||"",s.note||""];}
+function doGet(e){try{const p=(e&&e.parameter)||{};if(!checkPin_(p.pin))return out_({ok:false,error:"Sai mã PIN"});const{c,s}=ensureSheets_();if(p.action==="ping")return out_({ok:true,account:Session.getEffectiveUser().getEmail()});const classes=read_(c,CLASS_HEADERS).map(x=>({...x,tuitionFee:Number(x.tuitionFee)||0,schedules:JSON.parse(x.schedulesJson||"[]"),lat:x.lat===""?null:Number(x.lat),lng:x.lng===""?null:Number(x.lng),radiusMeters:Number(x.radiusMeters)||150,active:x.active!==false}));const sessions=read_(s,SESSION_HEADERS).map(x=>({...x,tuitionFee:Number(x.tuitionFee)||0,date:x.date instanceof Date?Utilities.formatDate(x.date,"Asia/Ho_Chi_Minh","yyyy-MM-dd"):String(x.date||""),time:x.time instanceof Date?Utilities.formatDate(x.time,"Asia/Ho_Chi_Minh","HH:mm:ss"):String(x.time||""),lat:x.lat===""?null:Number(x.lat),lng:x.lng===""?null:Number(x.lng),accuracy:x.accuracy===""?null:Number(x.accuracy),distanceMeters:x.distanceMeters===""?null:Number(x.distanceMeters)}));return out_({ok:true,classes,sessions});}catch(err){return out_({ok:false,error:err.message});}}
+function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||"{}");if(!checkPin_(b.pin))return out_({ok:false,error:"Sai mã PIN"});const{c,s}=ensureSheets_();if(b.action==="upsertClass"){const r=findRow_(c,b.data.id),v=serC_(b.data);if(r>0)c.getRange(r,1,1,CLASS_HEADERS.length).setValues([v]);else c.appendRow(v);}else if(b.action==="deleteClass"){const r=findRow_(c,b.id);if(r>0)c.deleteRow(r);}else if(b.action==="addSession"){const r=findRow_(s,b.data.id),v=serS_(b.data);if(r>0)s.getRange(r,1,1,SESSION_HEADERS.length).setValues([v]);else s.appendRow(v);}else if(b.action==="deleteSession"){const r=findRow_(s,b.id);if(r>0)s.deleteRow(r);}else if(b.action==="syncBatch"){(b.classes||[]).forEach(x=>{const r=findRow_(c,x.id),v=serC_(x);if(r>0)c.getRange(r,1,1,CLASS_HEADERS.length).setValues([v]);else c.appendRow(v);});(b.sessions||[]).forEach(x=>{const r=findRow_(s,x.id),v=serS_(x);if(r>0)s.getRange(r,1,1,SESSION_HEADERS.length).setValues([v]);else s.appendRow(v);});}return out_({ok:true});}catch(err){return out_({ok:false,error:err.message});}}`;
+
+  const state = {
+    classes: [],
+    sessions: [],
+    pendingQueue: [],
+    settings: {
+      apiUrl: "",
+      pin: "",
+      sheetUrl: DEFAULT_SHEET_URL
+    },
+    gps: {
+      status: "loading", // loading | ok | error
+      lat: null,
+      lng: null,
+      accuracy: null,
+      errorMsg: ""
+    },
+    selectedClassId: null,
+    activeTab: "checkin",
+    syncing: false,
+    lastSyncError: ""
+  };
+
+  // --- Utilities ---
+  function uid(prefix) {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatVnd(amount) {
+    const n = Number(amount) || 0;
+    return n.toLocaleString("vi-VN") + "đ";
+  }
+
+  function formatDistance(meters) {
+    if (meters === null || meters === undefined || Number.isNaN(meters)) return "Chưa rõ khoảng cách";
+    if (meters < 1000) return `${Math.round(meters)}m`;
+    return `${(meters / 1000).toFixed(2)}km`;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function getLocalDateStr(d = new Date()) {
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function getLocalTimeStr(d = new Date()) {
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  }
+
+  function getCurrentMonthStr(d = new Date()) {
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  }
+
+  function formatDisplayDate(dateStr) {
+    if (!dateStr || !dateStr.includes("-")) return dateStr || "";
+    const [y, m, d] = dateStr.split("-");
+    return `${d}/${m}/${y}`;
+  }
+
+  function timeToMinutes(hhmm) {
+    if (!hhmm || !hhmm.includes(":")) return null;
+    const [h, m] = hhmm.split(":").map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+  }
+
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function parseCoordinatesFromInput(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return null;
+
+    // Google Maps @lat,lng or ?q=lat,lng or !3dlat!4dlng or plain "lat, lng"
+    const patterns = [
+      /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&](?:q|ll|center)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+      /^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/
+    ];
+
+    for (const re of patterns) {
+      const m = raw.match(re);
+      if (m) {
+        const lat = parseFloat(m[1]);
+        const lng = parseFloat(m[2]);
+        if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          return { lat, lng };
+        }
+      }
+    }
+    return null;
+  }
+
+  let toastTimer = null;
+  function showToast(msg, duration = 2800) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.add("hidden");
+    }, duration);
+  }
+
+  // --- Persistence ---
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.classes)) state.classes = parsed.classes;
+        if (Array.isArray(parsed.sessions)) state.sessions = parsed.sessions;
+        if (Array.isArray(parsed.pendingQueue)) state.pendingQueue = parsed.pendingQueue;
+        if (parsed.settings) {
+          state.settings = { ...state.settings, ...parsed.settings };
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load localStorage:", err);
+    }
+
+    // Apply URL config params if opened from bookmark link
+    const params = new URLSearchParams(window.location.search);
+    const apiParam = params.get("api");
+    const pinParam = params.get("pin");
+    const sheetParam = params.get("sheet");
+    if (apiParam) {
+      state.settings.apiUrl = apiParam.trim();
+      if (pinParam !== null) state.settings.pin = pinParam;
+      if (sheetParam) state.settings.sheetUrl = sheetParam.trim();
+      saveState();
+      // Clean URL without losing state
+      window.history.replaceState({}, document.title, window.location.pathname);
+      showToast("Đã tự động cấu hình kết nối Google Sheet!");
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          classes: state.classes,
+          sessions: state.sessions,
+          pendingQueue: state.pendingQueue,
+          settings: state.settings
+        })
+      );
+    } catch (err) {
+      console.error("Failed to save localStorage:", err);
+    }
+  }
+
+  // --- Geolocation ---
+  function refreshGps(quiet = false) {
+    if (!("geolocation" in navigator)) {
+      state.gps = {
+        status: "error",
+        lat: null,
+        lng: null,
+        accuracy: null,
+        errorMsg: "Trình duyệt không hỗ trợ GPS"
+      };
+      renderGpsStatus();
+      renderCheckinTab();
+      return Promise.resolve(null);
+    }
+
+    state.gps.status = "loading";
+    renderGpsStatus();
+
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.gps = {
+            status: "ok",
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy || 0),
+            errorMsg: ""
+          };
+          renderGpsStatus();
+          renderCheckinTab();
+          if (!quiet) showToast(`Đã cập nhật vị trí (±${state.gps.accuracy}m)`);
+          resolve(state.gps);
+        },
+        (err) => {
+          const msgMap = {
+            1: "Chưa cấp quyền vị trí",
+            2: "Không lấy được tín hiệu GPS",
+            3: "Hết thời gian chờ GPS"
+          };
+          state.gps = {
+            status: "error",
+            lat: null,
+            lng: null,
+            accuracy: null,
+            errorMsg: msgMap[err.code] || "Lỗi định vị GPS"
+          };
+          renderGpsStatus();
+          renderCheckinTab();
+          if (!quiet) showToast(state.gps.errorMsg);
+          resolve(null);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 15000
+        }
+      );
+    });
+  }
+
+  // --- Google Apps Script Sync ---
+  async function postToAppsScript(payload) {
+    const url = state.settings.apiUrl;
+    if (!url) return { ok: false, offline: true };
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      redirect: "follow",
+      body: JSON.stringify({ ...payload, pin: state.settings.pin || "" })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Lỗi đồng bộ Google Sheet");
+    return data;
+  }
+
+  async function queueAndSync(actionPayload) {
+    if (!state.settings.apiUrl) {
+      state.pendingQueue.push(actionPayload);
+      saveState();
+      renderSyncStatus();
+      return false;
+    }
+
+    try {
+      state.syncing = true;
+      renderSyncStatus();
+      await postToAppsScript(actionPayload);
+      state.lastSyncError = "";
+      if (state.pendingQueue.length > 0) {
+        await flushPendingQueue();
+      }
+      return true;
+    } catch (err) {
+      console.warn("Sync deferred:", err);
+      state.lastSyncError = err.message;
+      state.pendingQueue.push(actionPayload);
+      saveState();
+      return false;
+    } finally {
+      state.syncing = false;
+      renderSyncStatus();
+    }
+  }
+
+  async function flushPendingQueue() {
+    if (!state.settings.apiUrl || state.pendingQueue.length === 0) return;
+    const remaining = [];
+    for (const item of state.pendingQueue) {
+      try {
+        await postToAppsScript(item);
+      } catch (err) {
+        remaining.push(item);
+      }
+    }
+    state.pendingQueue = remaining;
+    saveState();
+  }
+
+  async function syncAllWithGoogle(pushLocalFirst = false) {
+    const url = state.settings.apiUrl;
+    if (!url) {
+      renderSyncStatus();
+      return;
+    }
+
+    state.syncing = true;
+    state.lastSyncError = "";
+    renderSyncStatus();
+
+    try {
+      if (state.pendingQueue.length > 0) {
+        await flushPendingQueue();
+      }
+      if (pushLocalFirst && (state.classes.length > 0 || state.sessions.length > 0)) {
+        await postToAppsScript({
+          action: "syncBatch",
+          classes: state.classes,
+          sessions: state.sessions
+        });
+      }
+
+      const fetchUrl = new URL(url);
+      fetchUrl.searchParams.set("action", "getAll");
+      if (state.settings.pin) fetchUrl.searchParams.set("pin", state.settings.pin);
+
+      const res = await fetch(fetchUrl.toString(), { redirect: "follow" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Không thể đọc Google Sheet");
+
+      if (Array.isArray(data.classes)) {
+        state.classes = mergeById(state.classes, data.classes);
+      }
+      if (Array.isArray(data.sessions)) {
+        state.sessions = mergeById(state.sessions, data.sessions);
+      }
+      saveState();
+      renderAll();
+      return { ok: true };
+    } catch (err) {
+      state.lastSyncError = err.message;
+      return { ok: false, error: err.message };
+    } finally {
+      state.syncing = false;
+      renderSyncStatus();
+    }
+  }
+
+  function mergeById(localArr, remoteArr) {
+    const map = new Map();
+    localArr.forEach((item) => map.set(item.id, item));
+    remoteArr.forEach((item) => map.set(item.id, item));
+    return Array.from(map.values());
+  }
+
+  // --- Smart Matching Engine ---
+  function evaluateClassMatch(cls, now = new Date()) {
+    const todayDay = now.getDay();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const todayDate = getLocalDateStr(now);
+
+    let distanceMeters = null;
+    if (
+      state.gps.status === "ok" &&
+      cls.lat !== null &&
+      cls.lat !== undefined &&
+      cls.lng !== null &&
+      cls.lng !== undefined
+    ) {
+      distanceMeters = haversineMeters(state.gps.lat, state.gps.lng, Number(cls.lat), Number(cls.lng));
+    }
+
+    const radius = Number(cls.radiusMeters) || 150;
+    const inRadius = distanceMeters !== null && distanceMeters <= radius;
+
+    const schedules = Array.isArray(cls.schedules) ? cls.schedules : [];
+    const todaySlots = schedules.filter((s) => Number(s.dayOfWeek) === todayDay);
+    const activeSlot = todaySlots.find((s) => {
+      const start = timeToMinutes(s.startTime);
+      const end = timeToMinutes(s.endTime);
+      if (start === null || end === null) return false;
+      return nowMinutes >= start - 90 && nowMinutes <= end + 90;
+    });
+
+    const todaySessions = state.sessions.filter((s) => s.classId === cls.id && s.date === todayDate);
+
+    let tier = 6;
+    let matchType = "none";
+    let matchLabel = "Chọn thủ công";
+
+    if (inRadius && activeSlot) {
+      tier = 1;
+      matchType = "exact";
+      matchLabel = "Đúng vị trí & đúng lịch giờ này";
+    } else if (inRadius && todaySlots.length > 0) {
+      tier = 2;
+      matchType = "location";
+      matchLabel = "Đúng vị trí nhà phụ huynh (có lịch hôm nay)";
+    } else if (inRadius) {
+      tier = 3;
+      matchType = "location";
+      matchLabel = "Đúng vị trí (ngoài lịch dạy cố định)";
+    } else if (activeSlot) {
+      tier = 4;
+      matchType = "schedule";
+      matchLabel = "Đúng khung giờ lịch dạy hôm nay";
+    } else if (todaySlots.length > 0) {
+      tier = 5;
+      matchType = "schedule";
+      matchLabel = "Có lịch dạy hôm nay";
+    }
+
+    return {
+      cls,
+      distanceMeters,
+      inRadius,
+      todaySlots,
+      activeSlot: activeSlot || todaySlots[0] || null,
+      isTimeNearSlot: Boolean(activeSlot),
+      todaySessions,
+      tier,
+      matchType,
+      matchLabel
+    };
+  }
+
+  function getRankedMatches() {
+    const now = new Date();
+    return state.classes
+      .map((c) => evaluateClassMatch(c, now))
+      .sort((a, b) => {
+        if (a.tier !== b.tier) return a.tier - b.tier;
+        if (a.distanceMeters !== null && b.distanceMeters !== null) {
+          return a.distanceMeters - b.distanceMeters;
+        }
+        if (a.distanceMeters !== null) return -1;
+        if (b.distanceMeters !== null) return 1;
+        return a.cls.name.localeCompare(b.cls.name, "vi");
+      });
+  }
+
+  // --- Rendering ---
+  function renderLiveClock() {
+    const now = new Date();
+    const el = document.getElementById("liveClock");
+    el.textContent = `${DAY_FULL[now.getDay()]}, ${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} • ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  }
+
+  function renderGpsStatus() {
+    const dot = document.getElementById("gpsDot");
+    const txt = document.getElementById("gpsStatusText");
+    dot.className = "dot";
+
+    if (state.gps.status === "loading") {
+      dot.classList.add("dot-loading");
+      txt.textContent = "Đang định vị GPS...";
+    } else if (state.gps.status === "ok") {
+      dot.classList.add("dot-ok");
+      txt.textContent = `GPS đã sẵn sàng (±${state.gps.accuracy}m)`;
+    } else {
+      dot.classList.add("dot-err");
+      txt.textContent = state.gps.errorMsg || "Chưa có GPS (bấm thử lại)";
+    }
+  }
+
+  function renderSyncStatus() {
+    const dot = document.getElementById("syncDot");
+    const txt = document.getElementById("syncStatusText");
+    dot.className = "dot";
+
+    if (!state.settings.apiUrl) {
+      dot.classList.add("dot-warn");
+      txt.textContent =
+        state.pendingQueue.length > 0
+          ? `Lưu máy (${state.pendingQueue.length} chờ nối Google)`
+          : "Chưa nối Google Sheet";
+      return;
+    }
+
+    if (state.syncing) {
+      dot.classList.add("dot-loading");
+      txt.textContent = "Đang đồng bộ Danhxaynha...";
+      return;
+    }
+
+    if (state.lastSyncError || state.pendingQueue.length > 0) {
+      dot.classList.add("dot-warn");
+      txt.textContent =
+        state.pendingQueue.length > 0
+          ? `Chờ đồng bộ (${state.pendingQueue.length})`
+          : "Lỗi kết nối Google";
+      return;
+    }
+
+    dot.classList.add("dot-ok");
+    txt.textContent = "Đã nối Google Danhxaynha";
+  }
+
+  function formatScheduleSummary(schedules) {
+    if (!Array.isArray(schedules) || schedules.length === 0) return "Chưa đặt lịch dạy";
+    return schedules
+      .slice()
+      .sort((a, b) => DAY_ORDER.indexOf(Number(a.dayOfWeek)) - DAY_ORDER.indexOf(Number(b.dayOfWeek)))
+      .map((s) => `${DAY_SHORT[Number(s.dayOfWeek)]} (${s.startTime}-${s.endTime})`)
+      .join(" • ");
+  }
+
+  function renderCheckinTab() {
+    const heroContainer = document.getElementById("heroCheckinContainer");
+    const quickList = document.getElementById("quickClassList");
+    const todayList = document.getElementById("todaySessionsList");
+    const todayBadge = document.getElementById("todayCountBadge");
+
+    const ranked = getRankedMatches();
+
+    if (ranked.length === 0) {
+      heroContainer.innerHTML = `
+        <div class="empty-state">
+          <h3>Chưa có lớp gia sư nào</h3>
+          <p>Thêm tên lớp, học phí, lịch dạy và vị trí nhà phụ huynh để bắt đầu chấm buổi tự động.</p>
+          <div class="btn-row" style="justify-content:center; margin-top:12px;">
+            <button type="button" class="btn btn-primary" id="heroAddClassBtn">+ Thêm lớp đầu tiên</button>
+            <button type="button" class="btn btn-outline" id="loadDemoClassesBtn">Tạo dữ liệu mẫu</button>
+          </div>
+        </div>
+      `;
+      quickList.innerHTML = "";
+      document.getElementById("otherClassesBlock").classList.add("hidden");
+    } else {
+      document.getElementById("otherClassesBlock").classList.remove("hidden");
+      let activeMatch = ranked.find((m) => m.cls.id === state.selectedClassId) || ranked[0];
+      state.selectedClassId = activeMatch.cls.id;
+
+      const { cls, distanceMeters, activeSlot, todaySessions, matchType, matchLabel } = activeMatch;
+      const cardClass =
+        matchType === "exact"
+          ? "match-exact"
+          : matchType === "location"
+          ? "match-location"
+          : matchType === "schedule"
+          ? "match-schedule"
+          : "";
+      const bannerClass =
+        matchType === "exact"
+          ? "match-banner-ok"
+          : matchType === "location"
+          ? "match-banner-loc"
+          : matchType === "schedule"
+          ? "match-banner-sched"
+          : "match-banner-neutral";
+
+      const distText =
+        distanceMeters !== null
+          ? `Cách lớp ${formatDistance(distanceMeters)}`
+          : cls.lat !== null && cls.lng !== null
+          ? "Chưa có GPS hiện tại"
+          : "Lớp chưa lưu GPS";
+
+      const slotText = activeSlot
+        ? `Lịch hôm nay: ${activeSlot.startTime} - ${activeSlot.endTime}`
+        : "Không có lịch cố định hôm nay";
+
+      const alreadyHtml =
+        todaySessions.length > 0
+          ? `<div class="already-checked-box">
+               Hôm nay lớp này đã chấm <strong>${todaySessions.length} buổi</strong> (gần nhất lúc ${escapeHtml(todaySessions[todaySessions.length - 1].time.slice(0, 5))}). Nếu dạy tăng cường, bạn vẫn có thể bấm chấm thêm.
+             </div>`
+          : "";
+
+      heroContainer.innerHTML = `
+        <div class="hero-card ${cardClass}">
+          <div class="match-banner ${bannerClass}">${escapeHtml(matchLabel)}</div>
+          <h2 class="hero-class-name">${escapeHtml(cls.name)}</h2>
+          ${cls.studentInfo ? `<p class="item-sub" style="margin-top:4px;">${escapeHtml(cls.studentInfo)}</p>` : ""}
+          <div class="hero-meta">
+            <span class="badge badge-green">${formatVnd(cls.tuitionFee)} / buổi</span>
+            <span class="badge ${activeMatch.inRadius ? "badge-green" : "badge-blue"}">${escapeHtml(distText)}</span>
+            <span class="badge ${activeSlot ? "badge-amber" : "badge-neutral"}">${escapeHtml(slotText)}</span>
+          </div>
+          ${alreadyHtml}
+          <input type="text" class="checkin-note-input" id="checkinNoteInput" placeholder="Ghi chú buổi học (tuỳ chọn, VD: Dạy bù, ôn thi...)" />
+          <button type="button" class="btn-checkin" id="doCheckinBtn">
+            CHẤM BUỔI NGAY
+          </button>
+        </div>
+      `;
+
+      // Render other classes for quick switching
+      quickList.innerHTML = ranked
+        .map((m) => {
+          const isSelected = m.cls.id === activeMatch.cls.id;
+          const dStr = m.distanceMeters !== null ? formatDistance(m.distanceMeters) : "Chưa rõ vị trí";
+          const checkedCount = m.todaySessions.length;
+          return `
+            <div class="item-card ${isSelected ? "selected" : ""}">
+              <div class="item-top">
+                <div>
+                  <h3 class="item-title">${escapeHtml(m.cls.name)}</h3>
+                  <p class="item-sub">${escapeHtml(formatScheduleSummary(m.cls.schedules))}</p>
+                </div>
+                <span class="badge ${m.inRadius ? "badge-green" : "badge-neutral"}">${escapeHtml(dStr)}</span>
+              </div>
+              <div class="item-actions">
+                <span class="badge badge-neutral">${formatVnd(m.cls.tuitionFee)}</span>
+                ${checkedCount > 0 ? `<span class="badge badge-green">Đã chấm hôm nay (${checkedCount})</span>` : ""}
+                ${
+                  isSelected
+                    ? `<span class="badge badge-blue">Đang chọn</span>`
+                    : `<button type="button" class="btn btn-outline btn-xs" data-select-class="${escapeHtml(m.cls.id)}">Chọn lớp này</button>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    // Today's checked-in sessions
+    const todayDate = getLocalDateStr();
+    const todaySessions = state.sessions
+      .filter((s) => s.date === todayDate)
+      .slice()
+      .sort((a, b) => (b.checkedAtIso || "").localeCompare(a.checkedAtIso || ""));
+
+    todayBadge.textContent = `${todaySessions.length} buổi`;
+    if (todaySessions.length === 0) {
+      todayList.innerHTML = `<div class="empty-state"><p style="margin:0;">Hôm nay chưa chấm buổi nào.</p></div>`;
+    } else {
+      todayList.innerHTML = todaySessions.map(renderSessionCard).join("");
+    }
+  }
+
+  function renderClassesTab() {
+    const weeklyGrid = document.getElementById("weeklyScheduleGrid");
+    const classesList = document.getElementById("classesList");
+    const todayDay = new Date().getDay();
+
+    weeklyGrid.innerHTML = DAY_ORDER.map((dayNum) => {
+      const slots = [];
+      state.classes.forEach((cls) => {
+        (cls.schedules || []).forEach((s) => {
+          if (Number(s.dayOfWeek) === dayNum) {
+            slots.push({
+              name: cls.name,
+              startTime: s.startTime,
+              endTime: s.endTime
+            });
+          }
+        });
+      });
+      slots.sort((a, b) => (a.startTime || "").localeCompare(b.startTime || ""));
+      return `
+        <div class="weekly-day ${dayNum === todayDay ? "today" : ""}">
+          <div class="weekly-day-name">${DAY_FULL[dayNum]}</div>
+          ${
+            slots.length === 0
+              ? `<span class="hint-text">Trống</span>`
+              : slots
+                  .map(
+                    (sl) => `
+                  <div class="weekly-slot">
+                    <strong>${escapeHtml(sl.startTime)} - ${escapeHtml(sl.endTime)}</strong>
+                    <span>${escapeHtml(sl.name)}</span>
+                  </div>`
+                  )
+                  .join("")
+          }
+        </div>
+      `;
+    }).join("");
+
+    if (state.classes.length === 0) {
+      classesList.innerHTML = `
+        <div class="empty-state">
+          <h3>Chưa có lớp học nào</h3>
+          <p>Bấm "+ Thêm lớp" ở góc trên để lưu tên lớp, học phí, lịch dạy và vị trí.</p>
+        </div>
+      `;
+      return;
+    }
+
+    classesList.innerHTML = state.classes
+      .map((cls) => {
+        const hasGps = cls.lat !== null && cls.lat !== undefined && cls.lng !== null && cls.lng !== undefined;
+        const mapsUrl = hasGps ? `https://maps.google.com/?q=${cls.lat},${cls.lng}` : "";
+        return `
+          <div class="item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">${escapeHtml(cls.name)}</h3>
+                ${cls.studentInfo ? `<p class="item-sub">${escapeHtml(cls.studentInfo)}</p>` : ""}
+              </div>
+              <span class="badge badge-green">${formatVnd(cls.tuitionFee)}/buổi</span>
+            </div>
+            <p class="item-sub" style="margin-top:8px;">
+              <strong>Lịch dạy:</strong> ${escapeHtml(formatScheduleSummary(cls.schedules))}
+            </p>
+            <p class="item-sub" style="margin-top:4px;">
+              <strong>Vị trí:</strong> ${
+                hasGps
+                  ? `${Number(cls.lat).toFixed(5)}, ${Number(cls.lng).toFixed(5)} (Bán kính ${cls.radiusMeters || 150}m) ${
+                      cls.addressNote ? `• ${escapeHtml(cls.addressNote)}` : ""
+                    }`
+                  : `Chưa lưu toạ độ ${cls.addressNote ? `• ${escapeHtml(cls.addressNote)}` : ""}`
+              }
+            </p>
+            <div class="item-actions">
+              <button type="button" class="btn btn-outline btn-xs" data-edit-class="${escapeHtml(cls.id)}">Sửa</button>
+              <button type="button" class="btn btn-soft btn-xs" data-update-gps-class="${escapeHtml(cls.id)}">Lưu GPS hiện tại</button>
+              ${hasGps ? `<a class="btn btn-outline btn-xs" href="${mapsUrl}" target="_blank" rel="noopener">Mở Map</a>` : ""}
+              <button type="button" class="btn btn-danger-soft btn-xs" data-delete-class="${escapeHtml(cls.id)}">Xoá</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderHistoryTab() {
+    const monthInput = document.getElementById("filterMonth");
+    const classSelect = document.getElementById("filterClass");
+    if (!monthInput.value) monthInput.value = getCurrentMonthStr();
+
+    const prevSelected = classSelect.value || "all";
+    classSelect.innerHTML =
+      `<option value="all">Tất cả các lớp</option>` +
+      state.classes.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
+    classSelect.value =
+      Array.from(classSelect.options).some((o) => o.value === prevSelected) ? prevSelected : "all";
+
+    const selectedMonth = monthInput.value;
+    const selectedClassId = classSelect.value;
+
+    const filtered = state.sessions
+      .filter((s) => {
+        if (selectedMonth && !(s.date || "").startsWith(selectedMonth)) return false;
+        if (selectedClassId !== "all" && s.classId !== selectedClassId) return false;
+        return true;
+      })
+      .sort((a, b) => (b.checkedAtIso || `${b.date}T${b.time}`).localeCompare(a.checkedAtIso || `${a.date}T${a.time}`));
+
+    const totalSessions = filtered.length;
+    const totalTuition = filtered.reduce((sum, s) => sum + (Number(s.tuitionFee) || 0), 0);
+
+    document.getElementById("summaryTotalSessions").textContent = String(totalSessions);
+    document.getElementById("summaryTotalTuition").textContent = formatVnd(totalTuition);
+    document.getElementById("historyCountLabel").textContent = `${totalSessions} bản ghi`;
+
+    // Breakdown by class
+    const byClass = new Map();
+    filtered.forEach((s) => {
+      const key = s.classId || s.className;
+      if (!byClass.has(key)) {
+        byClass.set(key, { name: s.className, count: 0, total: 0 });
+      }
+      const entry = byClass.get(key);
+      entry.count += 1;
+      entry.total += Number(s.tuitionFee) || 0;
+    });
+
+    const breakdownEl = document.getElementById("classBreakdownList");
+    if (byClass.size === 0) {
+      breakdownEl.innerHTML = `<p class="hint-text" style="margin:0;">Chưa có buổi dạy nào trong bộ lọc này.</p>`;
+    } else {
+      breakdownEl.innerHTML = Array.from(byClass.values())
+        .map(
+          (row) => `
+          <div class="breakdown-row">
+            <div>
+              <strong>${escapeHtml(row.name)}</strong>
+              <div class="hint-text">${row.count} buổi</div>
+            </div>
+            <strong>${formatVnd(row.total)}</strong>
+          </div>`
+        )
+        .join("");
+    }
+
+    const historyList = document.getElementById("historyList");
+    if (filtered.length === 0) {
+      historyList.innerHTML = `<div class="empty-state"><p style="margin:0;">Không có buổi dạy nào được ghi nhận.</p></div>`;
+    } else {
+      historyList.innerHTML = filtered.map(renderSessionCard).join("");
+    }
+  }
+
+  function renderSessionCard(s) {
+    const hasCoords = s.lat !== null && s.lat !== undefined && s.lng !== null && s.lng !== undefined && s.lat !== "";
+    const mapsUrl = s.mapsUrl || (hasCoords ? `https://maps.google.com/?q=${s.lat},${s.lng}` : "");
+    const pendingIds = new Set(
+      state.pendingQueue.filter((q) => q.action === "addSession" && q.data).map((q) => q.data.id)
+    );
+    const isPending = pendingIds.has(s.id);
+
+    return `
+      <div class="item-card">
+        <div class="item-top">
+          <div>
+            <h3 class="item-title">${escapeHtml(s.className)}</h3>
+            <p class="item-sub">
+              ${escapeHtml(s.dayLabel || "")} • ${escapeHtml(formatDisplayDate(s.date))} lúc <strong>${escapeHtml((s.time || "").slice(0, 5))}</strong>
+              ${s.scheduleSlot ? `• Ca ${escapeHtml(s.scheduleSlot)}` : ""}
+            </p>
+          </div>
+          <span class="badge badge-green">${formatVnd(s.tuitionFee)}</span>
+        </div>
+        <div class="item-actions">
+          ${
+            hasCoords
+              ? `<a class="badge badge-blue" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">
+                   GPS: ${Number(s.lat).toFixed(4)}, ${Number(s.lng).toFixed(4)}
+                   ${s.distanceMeters !== null && s.distanceMeters !== undefined && s.distanceMeters !== "" ? ` (${formatDistance(Number(s.distanceMeters))})` : ""}
+                 </a>`
+              : `<span class="badge badge-neutral">Không có GPS</span>`
+          }
+          ${s.note ? `<span class="badge badge-amber">${escapeHtml(s.note)}</span>` : ""}
+          ${
+            state.settings.apiUrl
+              ? `<span class="badge ${isPending ? "badge-amber" : "badge-green"}">${isPending ? "Chờ đồng bộ" : "Đã lưu Google"}</span>`
+              : ""
+          }
+          <button type="button" class="btn btn-danger-soft btn-xs" data-delete-session="${escapeHtml(s.id)}">Xoá</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAll() {
+    renderGpsStatus();
+    renderSyncStatus();
+    renderCheckinTab();
+    renderClassesTab();
+    renderHistoryTab();
+  }
+
+  // --- Actions ---
+  async function handleCheckin() {
+    const ranked = getRankedMatches();
+    const match = ranked.find((m) => m.cls.id === state.selectedClassId) || ranked[0];
+    if (!match) return;
+
+    const btn = document.getElementById("doCheckinBtn");
+    const noteEl = document.getElementById("checkinNoteInput");
+    const note = noteEl ? noteEl.value.trim() : "";
+
+    btn.disabled = true;
+    btn.textContent = "Đang lưu buổi học...";
+
+    try {
+      // Refresh GPS quickly if not currently available
+      if (state.gps.status !== "ok") {
+        await refreshGps(true);
+      }
+
+      const now = new Date();
+      const cls = match.cls;
+      const hasGps = state.gps.status === "ok";
+      const hasClassGps = cls.lat !== null && cls.lat !== undefined && cls.lng !== null && cls.lng !== undefined;
+      const dist =
+        hasGps && hasClassGps
+          ? Math.round(haversineMeters(state.gps.lat, state.gps.lng, Number(cls.lat), Number(cls.lng)))
+          : null;
+
+      const session = {
+        id: uid("ses"),
+        classId: cls.id,
+        className: cls.name,
+        tuitionFee: Number(cls.tuitionFee) || 0,
+        date: getLocalDateStr(now),
+        time: getLocalTimeStr(now),
+        dayLabel: DAY_FULL[now.getDay()],
+        scheduleSlot: match.activeSlot ? `${match.activeSlot.startTime}-${match.activeSlot.endTime}` : "Ngoài lịch",
+        checkedAtIso: now.toISOString(),
+        lat: hasGps ? Number(state.gps.lat.toFixed(6)) : null,
+        lng: hasGps ? Number(state.gps.lng.toFixed(6)) : null,
+        accuracy: hasGps ? state.gps.accuracy : null,
+        distanceMeters: dist,
+        mapsUrl: hasGps ? `https://maps.google.com/?q=${state.gps.lat.toFixed(6)},${state.gps.lng.toFixed(6)}` : "",
+        note
+      };
+
+      state.sessions.unshift(session);
+      saveState();
+      renderAll();
+
+      const synced = await queueAndSync({ action: "addSession", data: session });
+      if (noteEl) noteEl.value = "";
+      showToast(
+        synced
+          ? `Đã chấm buổi "${cls.name}" và lưu lên Google Sheet!`
+          : `Đã chấm buổi "${cls.name}" trên máy${state.settings.apiUrl ? " (sẽ tự đồng bộ)" : ""}!`
+      );
+    } finally {
+      if (document.getElementById("doCheckinBtn")) {
+        document.getElementById("doCheckinBtn").disabled = false;
+        document.getElementById("doCheckinBtn").textContent = "CHẤM BUỔI NGAY";
+      }
+    }
+  }
+
+  // --- Class Modal & Form ---
+  let modalSchedules = {}; // { dayNum: { startTime, endTime } }
+
+  function openClassModal(existingClass = null) {
+    document.getElementById("classModalTitle").textContent = existingClass ? "Chỉnh sửa lớp học" : "Thêm lớp mới";
+    document.getElementById("clsId").value = existingClass ? existingClass.id : "";
+    document.getElementById("clsName").value = existingClass ? existingClass.name : "";
+    document.getElementById("clsTuition").value = existingClass ? existingClass.tuitionFee : "";
+    document.getElementById("clsStudentInfo").value = existingClass ? existingClass.studentInfo || "" : "";
+    document.getElementById("clsMapsInput").value = "";
+    document.getElementById("clsLat").value =
+      existingClass && existingClass.lat !== null && existingClass.lat !== undefined ? existingClass.lat : "";
+    document.getElementById("clsLng").value =
+      existingClass && existingClass.lng !== null && existingClass.lng !== undefined ? existingClass.lng : "";
+    document.getElementById("clsRadius").value = existingClass ? existingClass.radiusMeters || 150 : 150;
+    document.getElementById("clsAddressNote").value = existingClass ? existingClass.addressNote || "" : "";
+
+    updateTuitionPreview();
+
+    modalSchedules = {};
+    if (existingClass && Array.isArray(existingClass.schedules)) {
+      existingClass.schedules.forEach((s) => {
+        modalSchedules[Number(s.dayOfWeek)] = {
+          startTime: s.startTime || "18:00",
+          endTime: s.endTime || "19:30"
+        };
+      });
+    }
+    renderScheduleInputs();
+    document.getElementById("classModal").classList.remove("hidden");
+  }
+
+  function updateTuitionPreview() {
+    const val = Number(document.getElementById("clsTuition").value) || 0;
+    document.getElementById("clsTuitionPreview").textContent = `${formatVnd(val)} / buổi`;
+  }
+
+  function renderScheduleInputs() {
+    document.querySelectorAll("#dayChips .day-chip").forEach((chip) => {
+      const d = Number(chip.dataset.day);
+      chip.classList.toggle("active", Boolean(modalSchedules[d]));
+    });
+
+    const rowsEl = document.getElementById("scheduleRows");
+    const activeDays = DAY_ORDER.filter((d) => Boolean(modalSchedules[d]));
+    if (activeDays.length === 0) {
+      rowsEl.innerHTML = `<p class="field-hint">Chưa chọn ngày nào. Bấm các nút T2..CN ở trên để đặt giờ dạy.</p>`;
+      return;
+    }
+
+    rowsEl.innerHTML = activeDays
+      .map((d) => {
+        const slot = modalSchedules[d];
+        return `
+          <div class="schedule-row" data-schedule-day="${d}">
+            <span class="schedule-row-day">${DAY_SHORT[d]}</span>
+            <input type="time" value="${escapeHtml(slot.startTime)}" data-time-role="start" data-day="${d}" aria-label="Giờ bắt đầu ${DAY_FULL[d]}" />
+            <input type="time" value="${escapeHtml(slot.endTime)}" data-time-role="end" data-day="${d}" aria-label="Giờ kết thúc ${DAY_FULL[d]}" />
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  async function saveClassForm(e) {
+    e.preventDefault();
+    const id = document.getElementById("clsId").value || uid("cls");
+    const name = document.getElementById("clsName").value.trim();
+    const tuitionFee = Number(document.getElementById("clsTuition").value) || 0;
+    const studentInfo = document.getElementById("clsStudentInfo").value.trim();
+    const latRaw = document.getElementById("clsLat").value.trim();
+    const lngRaw = document.getElementById("clsLng").value.trim();
+    const radiusMeters = Number(document.getElementById("clsRadius").value) || 150;
+    const addressNote = document.getElementById("clsAddressNote").value.trim();
+
+    if (!name) {
+      showToast("Vui lòng nhập tên lớp!");
+      return;
+    }
+
+    const schedules = DAY_ORDER.filter((d) => Boolean(modalSchedules[d])).map((d) => ({
+      dayOfWeek: d,
+      startTime: modalSchedules[d].startTime || "18:00",
+      endTime: modalSchedules[d].endTime || "19:30"
+    }));
+
+    const existing = state.classes.find((c) => c.id === id);
+    const nowIso = new Date().toISOString();
+    const clsObj = {
+      id,
+      name,
+      studentInfo,
+      tuitionFee,
+      schedules,
+      lat: latRaw === "" ? null : Number(latRaw),
+      lng: lngRaw === "" ? null : Number(lngRaw),
+      radiusMeters,
+      addressNote,
+      active: true,
+      createdAt: existing ? existing.createdAt : nowIso,
+      updatedAt: nowIso
+    };
+
+    const idx = state.classes.findIndex((c) => c.id === id);
+    if (idx >= 0) {
+      state.classes[idx] = clsObj;
+    } else {
+      state.classes.push(clsObj);
+    }
+
+    state.selectedClassId = clsObj.id;
+    saveState();
+    closeModal("classModal");
+    renderAll();
+
+    const synced = await queueAndSync({ action: "upsertClass", data: clsObj });
+    showToast(synced ? `Đã lưu lớp "${name}" lên Google Sheet!` : `Đã lưu lớp "${name}"!`);
+  }
+
+  // --- Settings Modal ---
+  function openSettingsModal() {
+    document.getElementById("cfgApiUrl").value = state.settings.apiUrl || "";
+    document.getElementById("cfgPin").value = state.settings.pin || "";
+    document.getElementById("cfgSheetUrl").value = state.settings.sheetUrl || "";
+    document.getElementById("settingsTestStatus").textContent = "";
+
+    const linkEl = document.getElementById("sheetDriveLink");
+    if (state.settings.sheetUrl) {
+      linkEl.href = state.settings.sheetUrl;
+      linkEl.classList.remove("hidden");
+    } else {
+      linkEl.classList.add("hidden");
+    }
+
+    document.getElementById("settingsModal").classList.remove("hidden");
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.add("hidden");
+  }
+
+  function loadDemoData() {
+    const today = new Date().getDay();
+    const nextDay = (today + 2) % 7;
+    const h = new Date().getHours();
+    const startH = pad2(h);
+    const endH = pad2((h + 1) % 24);
+
+    const demoClasses = [
+      {
+        id: uid("cls"),
+        name: "Toán 9 - Bé Minh",
+        studentInfo: "Cô Lan - P.702 Chung cư Sunrise",
+        tuitionFee: 250000,
+        schedules: [
+          { dayOfWeek: today, startTime: `${startH}:00`, endTime: `${endH}:30` },
+          { dayOfWeek: nextDay, startTime: "18:00", endTime: "19:30" }
+        ],
+        lat: state.gps.status === "ok" ? state.gps.lat : 10.776889,
+        lng: state.gps.status === "ok" ? state.gps.lng : 106.700806,
+        radiusMeters: 150,
+        addressNote: "Quận 7",
+        active: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      {
+        id: uid("cls"),
+        name: "Tiếng Anh 6 - Gia Bảo",
+        studentInfo: "Anh Tuấn - 45 Lê Lợi",
+        tuitionFee: 220000,
+        schedules: [{ dayOfWeek: (today + 1) % 7, startTime: "19:00", endTime: "20:30" }],
+        lat: 10.7735,
+        lng: 106.6982,
+        radiusMeters: 150,
+        addressNote: "Quận 1",
+        active: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }
+    ];
+
+    state.classes = demoClasses;
+    saveState();
+    renderAll();
+    showToast("Đã tạo 2 lớp mẫu để bạn thử ngay!");
+  }
+
+  function exportHistoryCsv() {
+    if (state.sessions.length === 0) {
+      showToast("Chưa có dữ liệu buổi dạy để xuất.");
+      return;
+    }
+    const headers = [
+      "Ngày",
+      "Giờ",
+      "Thứ",
+      "Tên lớp",
+      "Ca học",
+      "Học phí (VNĐ)",
+      "Vĩ độ",
+      "Kinh độ",
+      "Khoảng cách (m)",
+      "Google Maps",
+      "Ghi chú"
+    ];
+    const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = state.sessions.map((s) =>
+      [
+        s.date,
+        s.time,
+        s.dayLabel,
+        s.className,
+        s.scheduleSlot,
+        s.tuitionFee,
+        s.lat ?? "",
+        s.lng ?? "",
+        s.distanceMeters ?? "",
+        s.mapsUrl ?? "",
+        s.note ?? ""
+      ]
+        .map(csvEscape)
+        .join(",")
+    );
+
+    const csvContent = "\uFEFF" + [headers.map(csvEscape).join(","), ...rows].join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `danh-tutor-cham-buoi-${getLocalDateStr()}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast("Đã tải file CSV!");
+  }
+
+  // --- Event Binding ---
+  function bindEvents() {
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        state.activeTab = target;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".tab-panel").forEach((p) => {
+          p.classList.toggle("active", p.id === `panel-${target}`);
+        });
+      });
+    });
+
+    // GPS & Sync header pills
+    document.getElementById("gpsStatusPill").addEventListener("click", () => refreshGps(false));
+    document.getElementById("refreshGpsBtn").addEventListener("click", () => refreshGps(false));
+    document.getElementById("syncStatusPill").addEventListener("click", openSettingsModal);
+    document.getElementById("openSettingsBtn").addEventListener("click", openSettingsModal);
+
+    // Checkin tab delegation
+    document.getElementById("panel-checkin").addEventListener("click", async (e) => {
+      const target = e.target;
+      if (target.id === "doCheckinBtn") {
+        await handleCheckin();
+      } else if (target.id === "heroAddClassBtn") {
+        openClassModal(null);
+      } else if (target.id === "loadDemoClassesBtn") {
+        loadDemoData();
+      } else if (target.dataset.selectClass) {
+        state.selectedClassId = target.dataset.selectClass;
+        renderCheckinTab();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+
+    // Classes tab actions
+    document.getElementById("addClassBtn").addEventListener("click", () => openClassModal(null));
+    document.getElementById("classesList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      if (btn.dataset.editClass) {
+        const cls = state.classes.find((c) => c.id === btn.dataset.editClass);
+        if (cls) openClassModal(cls);
+      } else if (btn.dataset.deleteClass) {
+        const id = btn.dataset.deleteClass;
+        const cls = state.classes.find((c) => c.id === id);
+        if (!cls || !confirm(`Xoá lớp "${cls.name}"? (Lịch sử đã chấm vẫn được giữ lại)`)) return;
+        state.classes = state.classes.filter((c) => c.id !== id);
+        saveState();
+        renderAll();
+        await queueAndSync({ action: "deleteClass", id });
+        showToast(`Đã xoá lớp "${cls.name}"`);
+      } else if (btn.dataset.updateGpsClass) {
+        const id = btn.dataset.updateGpsClass;
+        const cls = state.classes.find((c) => c.id === id);
+        if (!cls) return;
+        const gps = await refreshGps(true);
+        if (!gps || gps.status !== "ok") {
+          showToast("Không lấy được GPS hiện tại.");
+          return;
+        }
+        cls.lat = Number(gps.lat.toFixed(6));
+        cls.lng = Number(gps.lng.toFixed(6));
+        cls.updatedAt = new Date().toISOString();
+        saveState();
+        renderAll();
+        await queueAndSync({ action: "upsertClass", data: cls });
+        showToast(`Đã cập nhật vị trí GPS cho lớp "${cls.name}"!`);
+      }
+    });
+
+    // Session deletion (on both Check-in today list & History list)
+    document.body.addEventListener("click", async (e) => {
+      const delBtn = e.target.closest("[data-delete-session]");
+      if (!delBtn) return;
+      const id = delBtn.dataset.deleteSession;
+      if (!confirm("Xoá bản ghi chấm buổi này?")) return;
+      state.sessions = state.sessions.filter((s) => s.id !== id);
+      saveState();
+      renderAll();
+      await queueAndSync({ action: "deleteSession", id });
+      showToast("Đã xoá bản ghi buổi học.");
+    });
+
+    // History filters & CSV
+    document.getElementById("filterMonth").addEventListener("change", renderHistoryTab);
+    document.getElementById("filterClass").addEventListener("change", renderHistoryTab);
+    document.getElementById("exportCsvBtn").addEventListener("click", exportHistoryCsv);
+
+    // Modal close buttons
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) backdrop.classList.add("hidden");
+      });
+    });
+
+    // Class modal interactive fields
+    document.getElementById("clsTuition").addEventListener("input", updateTuitionPreview);
+    document.getElementById("clsMapsInput").addEventListener("input", (e) => {
+      const coords = parseCoordinatesFromInput(e.target.value);
+      if (coords) {
+        document.getElementById("clsLat").value = coords.lat.toFixed(6);
+        document.getElementById("clsLng").value = coords.lng.toFixed(6);
+        showToast("Đã nhận diện toạ độ!");
+      }
+    });
+
+    document.getElementById("fillCurrentGpsBtn").addEventListener("click", async () => {
+      const gps = await refreshGps(true);
+      if (gps && gps.status === "ok") {
+        document.getElementById("clsLat").value = gps.lat.toFixed(6);
+        document.getElementById("clsLng").value = gps.lng.toFixed(6);
+        showToast(`Đã điền toạ độ hiện tại (±${gps.accuracy}m)`);
+      } else {
+        showToast("Không lấy được GPS. Hãy cấp quyền vị trí hoặc dán link Google Maps.");
+      }
+    });
+
+    document.getElementById("dayChips").addEventListener("click", (e) => {
+      const chip = e.target.closest(".day-chip");
+      if (!chip) return;
+      const d = Number(chip.dataset.day);
+      if (modalSchedules[d]) {
+        delete modalSchedules[d];
+      } else {
+        modalSchedules[d] = { startTime: "18:00", endTime: "19:30" };
+      }
+      renderScheduleInputs();
+    });
+
+    document.getElementById("scheduleRows").addEventListener("change", (e) => {
+      const input = e.target;
+      const d = Number(input.dataset.day);
+      if (!modalSchedules[d]) return;
+      if (input.dataset.timeRole === "start") modalSchedules[d].startTime = input.value;
+      if (input.dataset.timeRole === "end") modalSchedules[d].endTime = input.value;
+    });
+
+    document.getElementById("applySameTimeBtn").addEventListener("click", () => {
+      const activeDays = DAY_ORDER.filter((d) => Boolean(modalSchedules[d]));
+      if (activeDays.length < 2) {
+        showToast("Chọn từ 2 ngày trở lên để đồng bộ giờ.");
+        return;
+      }
+      const first = modalSchedules[activeDays[0]];
+      activeDays.forEach((d) => {
+        modalSchedules[d] = { startTime: first.startTime, endTime: first.endTime };
+      });
+      renderScheduleInputs();
+      showToast(`Đã áp dụng giờ ${first.startTime} - ${first.endTime} cho tất cả ngày!`);
+    });
+
+    document.getElementById("classForm").addEventListener("submit", saveClassForm);
+
+    // Settings modal actions
+    document.getElementById("saveAndSyncBtn").addEventListener("click", async () => {
+      const apiUrl = document.getElementById("cfgApiUrl").value.trim();
+      const pin = document.getElementById("cfgPin").value.trim();
+      const sheetUrl = document.getElementById("cfgSheetUrl").value.trim();
+      const statusEl = document.getElementById("settingsTestStatus");
+
+      state.settings.apiUrl = apiUrl;
+      state.settings.pin = pin;
+      state.settings.sheetUrl = sheetUrl;
+      saveState();
+
+      if (!apiUrl) {
+        renderSyncStatus();
+        statusEl.textContent = "Đã lưu chế độ offline trên máy.";
+        return;
+      }
+
+      statusEl.textContent = "Đang kiểm tra kết nối và đồng bộ Google Sheet...";
+      const result = await syncAllWithGoogle(true);
+      if (result && result.ok) {
+        statusEl.textContent = "Kết nối thành công! Dữ liệu đã đồng bộ với Google Sheet Danhxaynha.";
+        showToast("Đồng bộ Google Sheet thành công!");
+      } else {
+        statusEl.textContent = `Lỗi kết nối: ${(result && result.error) || "Kiểm tra lại URL Apps Script"}`;
+      }
+    });
+
+    document.getElementById("copyBookmarkLinkBtn").addEventListener("click", async () => {
+      const apiUrl = document.getElementById("cfgApiUrl").value.trim();
+      const pin = document.getElementById("cfgPin").value.trim();
+      const sheetUrl = document.getElementById("cfgSheetUrl").value.trim();
+      if (!apiUrl) {
+        showToast("Hãy nhập URL Apps Script trước.");
+        return;
+      }
+      const u = new URL(window.location.href.split("?")[0]);
+      u.searchParams.set("api", apiUrl);
+      if (pin) u.searchParams.set("pin", pin);
+      if (sheetUrl) u.searchParams.set("sheet", sheetUrl);
+      await navigator.clipboard.writeText(u.toString());
+      showToast("Đã sao chép link mở nhanh cho điện thoại!");
+    });
+
+    document.getElementById("copyCodeGsBtn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(CODE_GS_SNIPPET);
+      showToast("Đã sao chép mã Code.gs!");
+    });
+  }
+
+  // --- Boot ---
+  function init() {
+    loadState();
+    bindEvents();
+    renderLiveClock();
+    setInterval(renderLiveClock, 15000);
+    renderAll();
+    refreshGps(true);
+    if (state.settings.apiUrl) {
+      syncAllWithGoogle(false);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
