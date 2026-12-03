@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.2.0";
+  const APP_VERSION = "1.3.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];

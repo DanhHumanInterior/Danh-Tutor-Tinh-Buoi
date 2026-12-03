@@ -1,5 +1,14 @@
-const CACHE_NAME = "danh-tutor-v1.2.0";
-const APP_SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json"];
+const CACHE_NAME = "danh-tutor-v1.3.0";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./manifest.json",
+  "./apple-touch-icon.png",
+  "./icon-192.png",
+  "./favicon.png"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

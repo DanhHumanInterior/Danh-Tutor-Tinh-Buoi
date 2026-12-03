@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
-  "updatedAt": "2026-12-03T11:40:00+07:00",
-  "notes": "Tối ưu giao diện iPhone 17 Pro Max (safe-area, chống tràn/crop, animation mượt 120Hz, bảo toàn nội dung đang nhập)."
+  "version": "1.3.0",
+  "updatedAt": "2026-12-03T12:24:00+07:00",
+  "notes": "Thêm biểu tượng định vị lấy cảm hứng từ Google Maps & Apple Maps cho web app và màn hình chính iPhone."
 }
