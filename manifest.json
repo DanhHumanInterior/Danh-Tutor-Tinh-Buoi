@@ -1,0 +1,11 @@
+{
+  "name": "Danh Tutor Tính Buổi",
+  "short_name": "Danh Tutor",
+  "description": "Chấm buổi dạy gia sư tự động định vị GPS, lịch dạy, học phí và đồng bộ Google Sheets.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8fb",
+  "theme_color": "#059669",
+  "lang": "vi"
+}

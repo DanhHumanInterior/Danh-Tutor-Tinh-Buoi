@@ -1,6 +1,7 @@
 (() => {
   "use strict";
 
+  const APP_VERSION = "1.1.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -46,7 +47,8 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     selectedClassId: null,
     activeTab: "checkin",
     syncing: false,
-    lastSyncError: ""
+    lastSyncError: "",
+    lastSyncAt: 0
   };
 
   // --- Utilities ---
@@ -350,16 +352,18 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       fetchUrl.searchParams.set("action", "getAll");
       if (state.settings.pin) fetchUrl.searchParams.set("pin", state.settings.pin);
 
-      const res = await fetch(fetchUrl.toString(), { redirect: "follow" });
+      const res = await fetch(fetchUrl.toString(), { redirect: "follow", cache: "no-store" });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Không thể đọc Google Sheet");
 
-      if (Array.isArray(data.classes)) {
-        state.classes = mergeById(state.classes, data.classes);
+      if (state.pendingQueue.length === 0) {
+        if (Array.isArray(data.classes)) state.classes = data.classes;
+        if (Array.isArray(data.sessions)) state.sessions = data.sessions;
+      } else {
+        if (Array.isArray(data.classes)) state.classes = mergeById(state.classes, data.classes);
+        if (Array.isArray(data.sessions)) state.sessions = mergeById(state.sessions, data.sessions);
       }
-      if (Array.isArray(data.sessions)) {
-        state.sessions = mergeById(state.sessions, data.sessions);
-      }
+      state.lastSyncAt = Date.now();
       saveState();
       renderAll();
       return { ok: true };
@@ -1049,6 +1053,13 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     document.getElementById("cfgPin").value = state.settings.pin || "";
     document.getElementById("cfgSheetUrl").value = state.settings.sheetUrl || "";
     document.getElementById("settingsTestStatus").textContent = "";
+    const verEl = document.getElementById("appVersionLabel");
+    if (verEl) {
+      const lastStr = state.lastSyncAt
+        ? ` • Đồng bộ gần nhất: ${getLocalTimeStr(new Date(state.lastSyncAt)).slice(0, 5)}`
+        : "";
+      verEl.textContent = `Phiên bản web app: v${APP_VERSION}${lastStr}`;
+    }
 
     const linkEl = document.getElementById("sheetDriveLink");
     if (state.settings.sheetUrl) {
@@ -1365,19 +1376,136 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       await navigator.clipboard.writeText(CODE_GS_SNIPPET);
       showToast("Đã sao chép mã Code.gs!");
     });
+
+    document.getElementById("checkUpdateBtn").addEventListener("click", () => checkForAppUpdate(true));
+    document.getElementById("applyUpdateBtn").addEventListener("click", () => applyAppUpdate());
+  }
+
+  // --- Auto-Update & PWA Service Worker ---
+  function isSafeToAutoReload() {
+    const openModal = document.querySelector(".modal-backdrop:not(.hidden)");
+    if (openModal) return false;
+    const noteInput = document.getElementById("checkinNoteInput");
+    if (noteInput && noteInput.value.trim().length > 0) return false;
+    return true;
+  }
+
+  async function applyAppUpdate(targetVersion = "") {
+    try {
+      if (targetVersion) {
+        sessionStorage.setItem("danh_tutor_reloaded_ver", targetVersion);
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      }
+    } catch (err) {
+      console.warn("Update cleanup warning:", err);
+    }
+    window.location.reload();
+  }
+
+  async function checkForAppUpdate(manual = false) {
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) {
+        if (manual) showToast("Không kiểm tra được phiên bản mới.");
+        return;
+      }
+      const remote = await res.json();
+      if (!remote || !remote.version) return;
+
+      if (remote.version !== APP_VERSION) {
+        const alreadyReloaded = sessionStorage.getItem("danh_tutor_reloaded_ver") === remote.version;
+        if (!alreadyReloaded && isSafeToAutoReload()) {
+          await applyAppUpdate(remote.version);
+          return;
+        }
+        const banner = document.getElementById("updateBanner");
+        const bannerText = document.getElementById("updateBannerText");
+        if (banner && bannerText) {
+          bannerText.textContent = `Đã có bản mới v${remote.version}${remote.notes ? `: ${remote.notes}` : "!"}`;
+          banner.classList.remove("hidden");
+        }
+        if (manual) showToast(`Có phiên bản mới v${remote.version}!`);
+      } else if (manual) {
+        showToast(`Bạn đang dùng bản mới nhất (v${APP_VERSION}).`);
+      }
+    } catch (err) {
+      if (manual) showToast("Đang ngoại tuyến, chưa kiểm tra được cập nhật.");
+    }
+  }
+
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((reg) => {
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) {
+              checkForAppUpdate(false);
+            }
+          });
+        });
+      })
+      .catch((err) => console.warn("SW registration skipped:", err));
   }
 
   // --- Boot ---
   function init() {
     loadState();
     bindEvents();
+    registerServiceWorker();
     renderLiveClock();
     setInterval(renderLiveClock, 15000);
     renderAll();
     refreshGps(true);
+
     if (state.settings.apiUrl) {
       syncAllWithGoogle(false);
     }
+    checkForAppUpdate(false);
+
+    // Tự động đồng bộ lại ngay khi có mạng trở lại
+    window.addEventListener("online", () => {
+      if (state.settings.apiUrl) {
+        syncAllWithGoogle(false).then((r) => {
+          if (r && r.ok) showToast("Đã có mạng — tự động đồng bộ Google Sheet!");
+        });
+      }
+      checkForAppUpdate(false);
+    });
+
+    // Tự động đồng bộ & kiểm tra bản mới khi quay lại app/tab trên điện thoại
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (state.settings.apiUrl && Date.now() - state.lastSyncAt > 15000) {
+          syncAllWithGoogle(false);
+        }
+        checkForAppUpdate(false);
+      }
+    });
+
+    // Tự động đồng bộ nền mỗi 60 giây khi đang mở app
+    setInterval(() => {
+      if (document.visibilityState === "visible" && state.settings.apiUrl && !state.syncing) {
+        syncAllWithGoogle(false);
+      }
+    }, 60000);
+
+    // Kiểm tra bản cập nhật code mỗi 5 phút
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        checkForAppUpdate(false);
+      }
+    }, 300000);
   }
 
   document.addEventListener("DOMContentLoaded", init);

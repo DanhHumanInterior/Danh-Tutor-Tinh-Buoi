@@ -13,8 +13,20 @@
 
 - `index.html` — Giao diện chính (Chấm buổi, Lớp & Lịch dạy, Lịch sử & Học phí, Cài đặt kết nối).
 - `styles.css` — Giao diện responsive mobile-first.
-- `app.js` — Logic định vị GPS, ghép lớp theo vị trí + lịch dạy, tính học phí và đồng bộ Google Sheets.
+- `app.js` — Logic định vị GPS, ghép lớp theo vị trí + lịch dạy, tính học phí, tự động đồng bộ Google Sheets và tự kiểm tra cập nhật.
+- `sw.js` & `manifest.json` — Service Worker (chiến lược Network-First) và PWA manifest giúp cài app ra màn hình chính điện thoại và luôn nhận bản mới nhất khi có mạng.
+- `version.json` — Tệp khai báo phiên bản để trình duyệt/điện thoại tự phát hiện bản cập nhật mới sau khi GitHub Pages deploy.
 - `google-apps-script/Code.gs` — Mã Apps Script gắn vào Google Sheet trên tài khoản `danhxaynha@gmail.com`.
+
+## Tự động đồng bộ dữ liệu & Tự động cập nhật app
+
+1. **Tự động đồng bộ Google Sheet:**
+   - Tự động lưu ngay lên Google Sheet khi thêm/sửa/xoá lớp và khi bấm chấm buổi.
+   - Nếu đang mất mạng, thao tác được xếp hàng đợi trên máy và **tự động đẩy lên ngay khi có mạng trở lại**.
+   - Tự động kéo dữ liệu mới nhất khi mở app, khi chuyển quay lại tab/app trên điện thoại, và định kỳ mỗi 60 giây.
+2. **Tự động cập nhật khi cải tiến app:**
+   - Khi bạn chỉnh sửa code và đẩy (commit/push) lên nhánh `main` của GitHub, **GitHub Pages** tự động build và phát hành bản mới trong ~30–40 giây.
+   - Nếu bạn tăng số phiên bản trong `version.json` và `APP_VERSION` trong `app.js` (cùng `CACHE_NAME` trong `sw.js`), điện thoại/trình duyệt của bạn sẽ tự kiểm tra `version.json` (không cache), tự xoá cache cũ và cập nhật lên phiên bản mới nhất.
 
 ## Kết nối với Google Sheet (`danhxaynha@gmail.com`)
 
