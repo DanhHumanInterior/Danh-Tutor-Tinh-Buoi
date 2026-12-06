@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
-  "updatedAt": "2026-12-03T12:24:00+07:00",
-  "notes": "Thêm biểu tượng định vị lấy cảm hứng từ Google Maps & Apple Maps cho web app và màn hình chính iPhone."
+  "version": "1.4.0",
+  "updatedAt": "2026-12-06T19:30:00+07:00",
+  "notes": "Tự động đưa lớp gần vị trí nhất lên đầu trang khi mở app và thêm nút Tải lại (Reload) cập nhật GPS mới nhất."
 }

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.3.0";
+  const APP_VERSION = "1.4.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -44,7 +44,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       accuracy: null,
       errorMsg: ""
     },
-    selectedClassId: null,
+    manualSelectedClassId: null,
     activeTab: "checkin",
     syncing: false,
     checkingIn: false,
@@ -210,7 +210,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   }
 
   // --- Geolocation ---
-  function refreshGps(quiet = false) {
+  function refreshGps(quiet = false, forceFresh = true) {
     if (!("geolocation" in navigator)) {
       state.gps = {
         status: "error",
@@ -263,7 +263,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         {
           enableHighAccuracy: true,
           timeout: 12000,
-          maximumAge: 15000
+          maximumAge: forceFresh ? 0 : 15000
         }
       );
     });
@@ -416,7 +416,10 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     }
 
     const radius = Number(cls.radiusMeters) || 150;
-    const inRadius = distanceMeters !== null && distanceMeters <= radius;
+    const accuracyBuffer = state.gps.status === "ok" ? Math.min(state.gps.accuracy || 0, 80) : 0;
+    const effectiveRadius = radius + accuracyBuffer;
+    const inRadius = distanceMeters !== null && distanceMeters <= effectiveRadius;
+    const nearClass = distanceMeters !== null && distanceMeters <= Math.max(effectiveRadius * 2, 350);
 
     const schedules = Array.isArray(cls.schedules) ? cls.schedules : [];
     const todaySlots = schedules.filter((s) => Number(s.dayOfWeek) === todayDay);
@@ -429,7 +432,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
     const todaySessions = state.sessions.filter((s) => s.classId === cls.id && s.date === todayDate);
 
-    let tier = 6;
+    let tier = 7;
     let matchType = "none";
     let matchLabel = "Chọn thủ công";
 
@@ -440,17 +443,21 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     } else if (inRadius && todaySlots.length > 0) {
       tier = 2;
       matchType = "location";
-      matchLabel = "Đúng vị trí nhà phụ huynh (có lịch hôm nay)";
+      matchLabel = "Đúng vị trí lớp (có lịch hôm nay)";
     } else if (inRadius) {
       tier = 3;
       matchType = "location";
-      matchLabel = "Đúng vị trí (ngoài lịch dạy cố định)";
-    } else if (activeSlot) {
+      matchLabel = "Đang ở ngay lớp này";
+    } else if (nearClass) {
       tier = 4;
+      matchType = "location";
+      matchLabel = "Ở gần lớp này nhất";
+    } else if (activeSlot) {
+      tier = 5;
       matchType = "schedule";
       matchLabel = "Đúng khung giờ lịch dạy hôm nay";
     } else if (todaySlots.length > 0) {
-      tier = 5;
+      tier = 6;
       matchType = "schedule";
       matchLabel = "Có lịch dạy hôm nay";
     }
@@ -459,6 +466,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       cls,
       distanceMeters,
       inRadius,
+      nearClass,
       todaySlots,
       activeSlot: activeSlot || todaySlots[0] || null,
       isTimeNearSlot: Boolean(activeSlot),
@@ -572,9 +580,14 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       quickList.innerHTML = "";
       document.getElementById("otherClassesBlock").classList.add("hidden");
     } else {
-      document.getElementById("otherClassesBlock").classList.remove("hidden");
-      let activeMatch = ranked.find((m) => m.cls.id === state.selectedClassId) || ranked[0];
-      state.selectedClassId = activeMatch.cls.id;
+      const autoTopMatch = ranked[0];
+      const manualMatch = state.manualSelectedClassId
+        ? ranked.find((m) => m.cls.id === state.manualSelectedClassId)
+        : null;
+      const activeMatch = manualMatch || autoTopMatch;
+      const otherMatches = ranked.filter((m) => m.cls.id !== activeMatch.cls.id);
+      const otherBlock = document.getElementById("otherClassesBlock");
+      otherBlock.classList.toggle("hidden", otherMatches.length === 0);
 
       const { cls, distanceMeters, activeSlot, todaySessions, matchType, matchLabel } = activeMatch;
       const cardClass =
@@ -612,6 +625,15 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
              </div>`
           : "";
 
+      const manualSwitchHintHtml =
+        manualMatch && autoTopMatch.cls.id !== manualMatch.cls.id
+          ? `<div style="margin-bottom:10px;">
+               <button type="button" class="link-btn" id="resetAutoClassBtn">
+                 &larr; Quay lại lớp gợi ý gần nhất (${escapeHtml(autoTopMatch.cls.name)})
+               </button>
+             </div>`
+          : "";
+
       const currentNoteEl = document.getElementById("checkinNoteInput");
       if (currentNoteEl) {
         state.draftCheckinNote = currentNoteEl.value;
@@ -623,12 +645,22 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       if (!isEditingNote) {
         heroContainer.innerHTML = `
           <div class="hero-card ${cardClass}">
-            <div class="match-banner ${bannerClass}">${escapeHtml(matchLabel)}</div>
+            <div class="hero-top-row">
+              <div class="match-banner ${bannerClass}">${escapeHtml(matchLabel)}</div>
+              <button type="button" class="hero-gps-btn" id="heroRefreshGpsBtn" title="Cập nhật vị trí GPS mới nhất">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
+                <span>Cập nhật GPS</span>
+              </button>
+            </div>
+            ${manualSwitchHintHtml}
             <h2 class="hero-class-name">${escapeHtml(cls.name)}</h2>
             ${cls.studentInfo ? `<p class="item-sub" style="margin-top:4px;">${escapeHtml(cls.studentInfo)}</p>` : ""}
             <div class="hero-meta">
               <span class="badge badge-green">${formatVnd(cls.tuitionFee)} / buổi</span>
-              <span class="badge ${activeMatch.inRadius ? "badge-green" : "badge-blue"}">${escapeHtml(distText)}</span>
+              <span class="badge ${activeMatch.inRadius || activeMatch.nearClass ? "badge-green" : "badge-blue"}">${escapeHtml(distText)}</span>
               <span class="badge ${activeSlot ? "badge-amber" : "badge-neutral"}">${escapeHtml(slotText)}</span>
             </div>
             ${alreadyHtml}
@@ -640,29 +672,24 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         `;
       }
 
-      // Render other classes for quick switching
-      quickList.innerHTML = ranked
+      // Render other classes sorted by proximity/relevance
+      quickList.innerHTML = otherMatches
         .map((m) => {
-          const isSelected = m.cls.id === activeMatch.cls.id;
           const dStr = m.distanceMeters !== null ? formatDistance(m.distanceMeters) : "Chưa rõ vị trí";
           const checkedCount = m.todaySessions.length;
           return `
-            <div class="item-card ${isSelected ? "selected" : ""}">
+            <div class="item-card">
               <div class="item-top">
                 <div>
                   <h3 class="item-title">${escapeHtml(m.cls.name)}</h3>
                   <p class="item-sub">${escapeHtml(formatScheduleSummary(m.cls.schedules))}</p>
                 </div>
-                <span class="badge ${m.inRadius ? "badge-green" : "badge-neutral"}">${escapeHtml(dStr)}</span>
+                <span class="badge ${m.inRadius || m.nearClass ? "badge-green" : "badge-neutral"}">${escapeHtml(dStr)}</span>
               </div>
               <div class="item-actions">
                 <span class="badge badge-neutral">${formatVnd(m.cls.tuitionFee)}</span>
                 ${checkedCount > 0 ? `<span class="badge badge-green">Đã chấm hôm nay (${checkedCount})</span>` : ""}
-                ${
-                  isSelected
-                    ? `<span class="badge badge-blue">Đang chọn</span>`
-                    : `<button type="button" class="btn btn-outline btn-xs" data-select-class="${escapeHtml(m.cls.id)}">Chọn lớp này</button>`
-                }
+                <button type="button" class="btn btn-outline btn-xs" data-select-class="${escapeHtml(m.cls.id)}">Đưa lên trên</button>
               </div>
             </div>
           `;
@@ -892,7 +919,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   async function handleCheckin() {
     if (state.checkingIn) return;
     const ranked = getRankedMatches();
-    const match = ranked.find((m) => m.cls.id === state.selectedClassId) || ranked[0];
+    const match =
+      (state.manualSelectedClassId && ranked.find((m) => m.cls.id === state.manualSelectedClassId)) ||
+      ranked[0];
     if (!match) return;
 
     state.checkingIn = true;
@@ -1114,7 +1143,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         state.classes.push(clsObj);
       }
 
-      state.selectedClassId = clsObj.id;
+      state.manualSelectedClassId = null;
       saveState();
       closeModal("classModal");
       renderAll();
@@ -1299,9 +1328,22 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       });
     });
 
-    // GPS & Sync header pills
-    document.getElementById("gpsStatusPill").addEventListener("click", () => refreshGps(false));
-    document.getElementById("refreshGpsBtn").addEventListener("click", () => refreshGps(false));
+    // GPS, Reload & Sync header actions
+    const reloadBtn = document.getElementById("reloadPageBtn");
+    if (reloadBtn) {
+      reloadBtn.addEventListener("click", () => {
+        reloadBtn.classList.add("spinning");
+        window.location.reload();
+      });
+    }
+    document.getElementById("gpsStatusPill").addEventListener("click", () => {
+      state.manualSelectedClassId = null;
+      refreshGps(false, true);
+    });
+    document.getElementById("refreshGpsBtn").addEventListener("click", () => {
+      state.manualSelectedClassId = null;
+      refreshGps(false, true);
+    });
     document.getElementById("syncStatusPill").addEventListener("click", openSettingsModal);
     document.getElementById("openSettingsBtn").addEventListener("click", openSettingsModal);
 
@@ -1313,15 +1355,22 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       }
     });
     checkinPanel.addEventListener("click", async (e) => {
-      const target = e.target;
+      const target = e.target.closest("button");
+      if (!target) return;
       if (target.id === "doCheckinBtn") {
         await handleCheckin();
+      } else if (target.id === "heroRefreshGpsBtn") {
+        state.manualSelectedClassId = null;
+        await refreshGps(false, true);
+      } else if (target.id === "resetAutoClassBtn") {
+        state.manualSelectedClassId = null;
+        renderCheckinTab();
       } else if (target.id === "heroAddClassBtn") {
         openClassModal(null);
       } else if (target.id === "loadDemoClassesBtn") {
         loadDemoData();
       } else if (target.dataset.selectClass) {
-        state.selectedClassId = target.dataset.selectClass;
+        state.manualSelectedClassId = target.dataset.selectClass;
         renderCheckinTab();
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -1626,9 +1675,11 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       checkForAppUpdate(false);
     });
 
-    // Tự động đồng bộ & kiểm tra bản mới khi quay lại app/tab trên điện thoại
+    // Tự động đồng bộ, cập nhật GPS mới nhất & kiểm tra bản mới khi quay lại app/tab trên điện thoại
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
+        state.manualSelectedClassId = null;
+        refreshGps(true, true);
         if (state.settings.apiUrl && Date.now() - state.lastSyncAt > 15000) {
           syncAllWithGoogle(false);
         }

@@ -151,6 +151,94 @@ textarea {
   text-overflow: ellipsis;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.reload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 13px;
+  border: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-family: "Nunito", "Be Vietnam Pro", sans-serif;
+  font-weight: 800;
+  font-size: 0.84rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s var(--ease-spring), background 0.15s ease;
+}
+
+.reload-btn:active {
+  transform: scale(0.94);
+}
+
+.reload-btn:hover {
+  background: #d1fae5;
+}
+
+.reload-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.reload-btn.spinning svg {
+  animation: spin360 0.65s linear infinite;
+}
+
+@keyframes spin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.hero-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.hero-top-row .match-banner {
+  margin-bottom: 0;
+}
+
+.hero-gps-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: "Nunito", "Be Vietnam Pro", sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s var(--ease-spring), color 0.15s ease;
+}
+
+.hero-gps-btn:active {
+  transform: scale(0.94);
+}
+
+.hero-gps-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
 .icon-btn {
   width: 44px;
   height: 44px;
