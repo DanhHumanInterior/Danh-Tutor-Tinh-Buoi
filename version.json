@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
-  "updatedAt": "2026-12-07T12:36:00+07:00",
-  "notes": "Tuỳ chọn số buổi thu tiền riêng cho từng lớp (VD: thu mỗi 5 buổi hoặc 10 buổi)."
+  "version": "1.6.1",
+  "updatedAt": "2026-12-07T12:42:00+07:00",
+  "notes": "Chuyển thông báo chu kỳ học phí thành nút chuông nhỏ kèm badge số lượng ngay cạnh nút Cài đặt."
 }

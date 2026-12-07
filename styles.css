@@ -270,6 +270,35 @@ textarea {
   height: 18px;
 }
 
+.notif-btn {
+  position: relative;
+}
+
+.notif-btn.has-alerts {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  border: 2px solid #fff;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
 .status-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1119,6 +1148,10 @@ textarea {
 
 .modal-card-compact {
   max-width: 420px;
+}
+
+#confirmModal {
+  z-index: 75;
 }
 
 @keyframes modalPop {

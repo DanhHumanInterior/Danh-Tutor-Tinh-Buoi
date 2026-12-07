@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.6.0";
+  const APP_VERSION = "1.6.1";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const DEFAULT_BILLING_CYCLE = 10;
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -614,15 +614,29 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
   function renderCycleAlerts() {
     const container = document.getElementById("cycleAlertsContainer");
-    if (!container) return;
+    const badge = document.getElementById("alertsBadge");
+    const bellBtn = document.getElementById("openAlertsBtn");
 
     const alertClasses = state.classes
       .map((cls) => ({ cls, stats: getClassCycleStats(cls) }))
       .filter((item) => item.stats.isNear || item.stats.isDue)
       .sort((a, b) => b.stats.unpaid - a.stats.unpaid);
 
+    if (badge && bellBtn) {
+      if (alertClasses.length > 0) {
+        badge.textContent = String(alertClasses.length);
+        badge.classList.remove("hidden");
+        bellBtn.classList.add("has-alerts");
+      } else {
+        badge.classList.add("hidden");
+        bellBtn.classList.remove("has-alerts");
+      }
+    }
+
+    if (!container) return;
+
     if (alertClasses.length === 0) {
-      container.innerHTML = "";
+      container.innerHTML = `<div class="empty-state"><p style="margin:0;">Hiện chưa có lớp nào sắp đủ hoặc đến hạn thu học phí.</p></div>`;
       return;
     }
 
@@ -643,6 +657,11 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         `;
       })
       .join("");
+  }
+
+  function openAlertsModal() {
+    renderCycleAlerts();
+    document.getElementById("alertsModal").classList.remove("hidden");
   }
 
   function formatScheduleSummary(schedules) {
@@ -1581,6 +1600,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       refreshGps(false, true);
     });
     document.getElementById("syncStatusPill").addEventListener("click", openSettingsModal);
+    document.getElementById("openAlertsBtn").addEventListener("click", openAlertsModal);
     document.getElementById("openSettingsBtn").addEventListener("click", openSettingsModal);
 
     // Checkin tab delegation & preserve typed note across background re-renders
