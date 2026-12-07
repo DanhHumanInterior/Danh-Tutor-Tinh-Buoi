@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
-  "updatedAt": "2026-12-07T11:20:00+07:00",
-  "notes": "Header gọn 1 hàng GPS & Google, thông báo khi sắp đủ 10 buổi và nút Phụ Huynh Đã Thanh Toán (-10 buổi)."
+  "version": "1.5.1",
+  "updatedAt": "2026-12-07T12:02:00+07:00",
+  "notes": "Bỏ dòng thông tin toạ độ vị trí, thay bằng nút Mở Map gọn gàng."
 }

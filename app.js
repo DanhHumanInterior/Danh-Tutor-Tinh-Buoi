@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.5.0";
+  const APP_VERSION = "1.5.1";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const BILLING_CYCLE_SIZE = 10;
   const BILLING_ALERT_THRESHOLD = 8;
@@ -860,20 +860,16 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
             <p class="item-sub" style="margin-top:8px;">
               <strong>Lịch dạy:</strong> ${escapeHtml(formatScheduleSummary(cls.schedules))}
             </p>
-            <p class="item-sub" style="margin-top:4px;">
-              <strong>Vị trí:</strong> ${
-                hasGps
-                  ? `${Number(cls.lat).toFixed(5)}, ${Number(cls.lng).toFixed(5)} (Bán kính ${cls.radiusMeters || 150}m) ${
-                      cls.addressNote ? `• ${escapeHtml(cls.addressNote)}` : ""
-                    }`
-                  : `Chưa lưu toạ độ ${cls.addressNote ? `• ${escapeHtml(cls.addressNote)}` : ""}`
-              }
-            </p>
+            ${
+              cls.addressNote
+                ? `<p class="item-sub" style="margin-top:4px;">${escapeHtml(cls.addressNote)}</p>`
+                : ""
+            }
             <div class="item-actions">
               ${renderCycleBadgeHtml(cycleStats)}
+              ${hasGps ? `<a class="btn btn-outline btn-xs" href="${mapsUrl}" target="_blank" rel="noopener">Mở Map</a>` : `<span class="badge badge-neutral">Chưa có GPS</span>`}
               <button type="button" class="btn btn-outline btn-xs" data-edit-class="${escapeHtml(cls.id)}">Sửa</button>
               <button type="button" class="btn btn-soft btn-xs" data-update-gps-class="${escapeHtml(cls.id)}">Lưu GPS hiện tại</button>
-              ${hasGps ? `<a class="btn btn-outline btn-xs" href="${mapsUrl}" target="_blank" rel="noopener">Mở Map</a>` : ""}
               <button type="button" class="btn btn-danger-soft btn-xs" data-delete-class="${escapeHtml(cls.id)}">Xoá</button>
             </div>
             ${renderPaymentButtonHtml(cls, cycleStats)}
@@ -1017,10 +1013,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
             isPay
               ? `<span class="badge badge-amber">Thanh toán học phí</span>`
               : hasCoords
-              ? `<a class="badge badge-blue" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">
-                   GPS: ${Number(s.lat).toFixed(4)}, ${Number(s.lng).toFixed(4)}
-                   ${s.distanceMeters !== null && s.distanceMeters !== undefined && s.distanceMeters !== "" ? ` (${formatDistance(Number(s.distanceMeters))})` : ""}
-                 </a>`
+              ? `<a class="badge badge-blue" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">Mở Map</a>`
               : `<span class="badge badge-neutral">Không có GPS</span>`
           }
           ${s.note ? `<span class="badge badge-amber">${escapeHtml(s.note)}</span>` : ""}
