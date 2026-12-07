@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.5.1";
+  const APP_VERSION = "1.5.2";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const BILLING_CYCLE_SIZE = 10;
   const BILLING_ALERT_THRESHOLD = 8;
@@ -869,7 +869,6 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
               ${renderCycleBadgeHtml(cycleStats)}
               ${hasGps ? `<a class="btn btn-outline btn-xs" href="${mapsUrl}" target="_blank" rel="noopener">Mở Map</a>` : `<span class="badge badge-neutral">Chưa có GPS</span>`}
               <button type="button" class="btn btn-outline btn-xs" data-edit-class="${escapeHtml(cls.id)}">Sửa</button>
-              <button type="button" class="btn btn-soft btn-xs" data-update-gps-class="${escapeHtml(cls.id)}">Lưu GPS hiện tại</button>
               <button type="button" class="btn btn-danger-soft btn-xs" data-delete-class="${escapeHtml(cls.id)}">Xoá</button>
             </div>
             ${renderPaymentButtonHtml(cls, cycleStats)}
@@ -1175,6 +1174,25 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   // --- Class Modal & Form ---
   let modalSchedules = {}; // { dayNum: { startTime, endTime } }
 
+  function updateClassModalGpsStatus(sourceText = "") {
+    const lat = document.getElementById("clsLat").value.trim();
+    const lng = document.getElementById("clsLng").value.trim();
+    const badgeEl = document.getElementById("clsGpsStatusBadge");
+    const mapLink = document.getElementById("clsGpsPreviewMap");
+    if (!badgeEl || !mapLink) return;
+
+    if (lat !== "" && lng !== "") {
+      badgeEl.className = "badge badge-green";
+      badgeEl.textContent = sourceText || "Đã lưu định vị GPS";
+      mapLink.href = `https://maps.google.com/?q=${lat},${lng}`;
+      mapLink.classList.remove("hidden");
+    } else {
+      badgeEl.className = "badge badge-neutral";
+      badgeEl.textContent = "Chưa lưu định vị";
+      mapLink.classList.add("hidden");
+    }
+  }
+
   function openClassModal(existingClass = null) {
     document.getElementById("classModalTitle").textContent = existingClass ? "Chỉnh sửa lớp học" : "Thêm lớp mới";
     document.getElementById("clsId").value = existingClass ? existingClass.id : "";
@@ -1186,9 +1204,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       existingClass && existingClass.lat !== null && existingClass.lat !== undefined ? existingClass.lat : "";
     document.getElementById("clsLng").value =
       existingClass && existingClass.lng !== null && existingClass.lng !== undefined ? existingClass.lng : "";
-    document.getElementById("clsRadius").value = existingClass ? existingClass.radiusMeters || 150 : 150;
     document.getElementById("clsAddressNote").value = existingClass ? existingClass.addressNote || "" : "";
 
+    updateClassModalGpsStatus();
     updateTuitionPreview();
 
     modalSchedules = {};
@@ -1245,9 +1263,10 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const tuitionRaw = document.getElementById("clsTuition").value.trim();
     const tuitionFee = Number(tuitionRaw);
     const studentInfo = document.getElementById("clsStudentInfo").value.trim();
+    const existing = state.classes.find((c) => c.id === id);
     const latRaw = document.getElementById("clsLat").value.trim().replace(",", ".");
     const lngRaw = document.getElementById("clsLng").value.trim().replace(",", ".");
-    const radiusMeters = Math.max(30, Number(document.getElementById("clsRadius").value) || 150);
+    const radiusMeters = existing ? Number(existing.radiusMeters) || 150 : 150;
     const addressNote = document.getElementById("clsAddressNote").value.trim();
 
     if (!name) {
@@ -1302,7 +1321,6 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     if (submitBtn) submitBtn.disabled = true;
 
     try {
-      const existing = state.classes.find((c) => c.id === id);
       const nowIso = new Date().toISOString();
       const clsObj = {
         id,
@@ -1579,22 +1597,6 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         renderAll();
         await queueAndSync({ action: "deleteClass", id });
         showToast(`Đã xoá lớp "${cls.name}"`);
-      } else if (btn.dataset.updateGpsClass) {
-        const id = btn.dataset.updateGpsClass;
-        const cls = state.classes.find((c) => c.id === id);
-        if (!cls) return;
-        const gps = await refreshGps(true);
-        if (!gps || gps.status !== "ok") {
-          showToast("Không lấy được GPS hiện tại.");
-          return;
-        }
-        cls.lat = Number(gps.lat.toFixed(6));
-        cls.lng = Number(gps.lng.toFixed(6));
-        cls.updatedAt = new Date().toISOString();
-        saveState();
-        renderAll();
-        await queueAndSync({ action: "upsertClass", data: cls });
-        showToast(`Đã cập nhật vị trí GPS cho lớp "${cls.name}"!`);
       }
     });
 
@@ -1658,16 +1660,18 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       if (coords) {
         document.getElementById("clsLat").value = coords.lat.toFixed(6);
         document.getElementById("clsLng").value = coords.lng.toFixed(6);
-        showToast("Đã nhận diện toạ độ!");
+        updateClassModalGpsStatus("Đã nhận định vị Google Maps");
+        showToast("Đã nhận diện vị trí từ Google Maps!");
       }
     });
 
     document.getElementById("fillCurrentGpsBtn").addEventListener("click", async () => {
-      const gps = await refreshGps(true);
+      const gps = await refreshGps(true, true);
       if (gps && gps.status === "ok") {
         document.getElementById("clsLat").value = gps.lat.toFixed(6);
         document.getElementById("clsLng").value = gps.lng.toFixed(6);
-        showToast(`Đã điền toạ độ hiện tại (±${gps.accuracy}m)`);
+        updateClassModalGpsStatus(`Đã lưu GPS hiện tại (±${gps.accuracy}m)`);
+        showToast(`Đã lưu vị trí GPS hiện tại (±${gps.accuracy}m)`);
       } else {
         showToast("Không lấy được GPS. Hãy cấp quyền vị trí hoặc dán link Google Maps.");
       }

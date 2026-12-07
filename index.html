@@ -258,40 +258,31 @@
         <!-- Location Section -->
         <div class="form-section">
           <div class="form-section-head">
-            <label>Vị trí nhà phụ huynh (GPS)</label>
+            <label>Vị trí nhà phụ huynh</label>
             <button type="button" class="btn btn-soft btn-xs" id="fillCurrentGpsBtn">
-              Lấy vị trí hiện tại
+              Lưu GPS hiện tại
             </button>
           </div>
+          <input type="hidden" id="clsLat" />
+          <input type="hidden" id="clsLng" />
+          <div class="item-actions" style="margin-top:4px; margin-bottom:10px;" id="clsGpsStatusRow">
+            <span class="badge badge-neutral" id="clsGpsStatusBadge">Chưa lưu định vị</span>
+            <a id="clsGpsPreviewMap" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-xs hidden">Mở Map</a>
+          </div>
           <div class="field">
+            <label for="clsMapsInput">Lấy định vị Google Maps</label>
             <input
               type="text"
               id="clsMapsInput"
-              placeholder="Dán link Google Maps hoặc 10.7769, 106.7009"
+              placeholder="Dán link Google Maps của nhà phụ huynh"
               autocomplete="off"
               autocapitalize="off"
             />
-            <span class="field-hint">Mẹo: Đứng tại nhà phụ huynh và bấm "Lấy vị trí hiện tại", hoặc dán link Google Maps.</span>
+            <span class="field-hint">Đứng tại nhà phụ huynh bấm "Lưu GPS hiện tại" hoặc dán link Google Maps.</span>
           </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="clsLat">Vĩ độ (Lat)</label>
-              <input type="text" inputmode="decimal" id="clsLat" placeholder="10.7769" autocomplete="off" />
-            </div>
-            <div class="field">
-              <label for="clsLng">Kinh độ (Lng)</label>
-              <input type="text" inputmode="decimal" id="clsLng" placeholder="106.7009" autocomplete="off" />
-            </div>
-          </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="clsRadius">Bán kính nhận diện (m)</label>
-              <input type="number" inputmode="numeric" id="clsRadius" min="30" max="2000" step="10" value="150" />
-            </div>
-            <div class="field">
-              <label for="clsAddressNote">Địa chỉ gợi nhớ</label>
-              <input type="text" id="clsAddressNote" placeholder="VD: 123 Nguyễn Trãi, Q.5" autocomplete="off" />
-            </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="clsAddressNote">Địa chỉ gợi nhớ</label>
+            <input type="text" id="clsAddressNote" placeholder="VD: 123 Nguyễn Trãi, Q.5" autocomplete="off" />
           </div>
         </div>
 

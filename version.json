@@ -1,5 +1,5 @@
 {
-  "version": "1.5.1",
-  "updatedAt": "2026-12-07T12:02:00+07:00",
-  "notes": "Bỏ dòng thông tin toạ độ vị trí, thay bằng nút Mở Map gọn gàng."
+  "version": "1.5.2",
+  "updatedAt": "2026-12-07T12:10:00+07:00",
+  "notes": "Bỏ nút Lưu GPS hiện tại ngoài thẻ lớp, tích hợp vào mục Sửa và tối giản phần vị trí còn lấy định vị Google Maps + địa chỉ gợi nhớ."
 }
