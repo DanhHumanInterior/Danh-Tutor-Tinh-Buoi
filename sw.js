@@ -1,4 +1,4 @@
-const CACHE_NAME = "danh-tutor-v1.5.2";
+const CACHE_NAME = "danh-tutor-v1.6.0";
 const APP_SHELL = [
   "./",
   "./index.html",

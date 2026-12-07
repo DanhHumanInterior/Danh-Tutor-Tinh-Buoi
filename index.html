@@ -155,8 +155,8 @@
 
         <section class="card" id="billingCyclesCard">
           <div class="section-head">
-            <h3 class="card-title" style="margin:0;">Chu kỳ 10 buổi (Chưa thanh toán)</h3>
-            <span class="hint-text">Tự nhắc khi &ge; 8 buổi</span>
+            <h3 class="card-title" style="margin:0;">Chu kỳ thu học phí (Chưa thanh toán)</h3>
+            <span class="hint-text">Tự nhắc khi sắp đủ</span>
           </div>
           <div id="billingCyclesList" class="stack-list"></div>
         </section>
@@ -234,6 +234,18 @@
             <label for="clsStudentInfo">Học sinh / Phụ huynh</label>
             <input type="text" id="clsStudentInfo" placeholder="VD: Chị Lan - P.702" autocomplete="off" />
           </div>
+        </div>
+
+        <div class="field">
+          <label for="clsBillingCycle">Số buổi thu tiền mỗi chu kỳ <span class="req">*</span></label>
+          <input type="number" id="clsBillingCycle" inputmode="numeric" min="1" max="100" step="1" value="10" placeholder="10" required />
+          <div class="quick-chips" id="billingPresets">
+            <button type="button" class="quick-chip" data-cycle="5">5 buổi</button>
+            <button type="button" class="quick-chip" data-cycle="8">8 buổi</button>
+            <button type="button" class="quick-chip" data-cycle="10">10 buổi</button>
+            <button type="button" class="quick-chip" data-cycle="12">12 buổi</button>
+          </div>
+          <span class="field-hint">App sẽ tự nhắc khi sắp đủ và hiện nút trừ đúng số buổi này khi phụ huynh thanh toán.</span>
         </div>
 
         <!-- Schedule Section -->

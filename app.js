@@ -1,10 +1,9 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.5.2";
+  const APP_VERSION = "1.6.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
-  const BILLING_CYCLE_SIZE = 10;
-  const BILLING_ALERT_THRESHOLD = 8;
+  const DEFAULT_BILLING_CYCLE = 10;
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -393,6 +392,24 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     }
   }
 
+  function isScheduleSlot(item) {
+    return Boolean(item && item.metaType !== "billing" && item.dayOfWeek !== undefined && item.dayOfWeek !== null);
+  }
+
+  function getClassSchedules(cls) {
+    return (Array.isArray(cls && cls.schedules) ? cls.schedules : []).filter(isScheduleSlot);
+  }
+
+  function getClassBillingCycle(cls) {
+    if (cls && Number(cls.billingCycle) > 0) {
+      return Math.round(Number(cls.billingCycle));
+    }
+    const meta = (Array.isArray(cls && cls.schedules) ? cls.schedules : []).find(
+      (item) => item && item.metaType === "billing" && Number(item.cycleSessions) > 0
+    );
+    return meta ? Math.round(Number(meta.cycleSessions)) : DEFAULT_BILLING_CYCLE;
+  }
+
   function isPaymentRecord(session) {
     if (!session) return false;
     const slot = String(session.scheduleSlot || "");
@@ -403,19 +420,21 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   function getPaidSessionUnits(session) {
     const slot = String((session && session.scheduleSlot) || "");
     const m = slot.match(/^PAY_(\d+)$/);
-    return m ? Number(m[1]) : BILLING_CYCLE_SIZE;
+    return m ? Number(m[1]) : DEFAULT_BILLING_CYCLE;
   }
 
   function getClassCycleStats(cls) {
+    const cycle = getClassBillingCycle(cls);
+    const alertThreshold = cycle >= 4 ? cycle - 2 : Math.max(1, cycle - 1);
     const taught = state.sessions.filter((s) => s.classId === cls.id && !isPaymentRecord(s)).length;
     const paid = state.sessions
       .filter((s) => s.classId === cls.id && isPaymentRecord(s))
       .reduce((sum, s) => sum + getPaidSessionUnits(s), 0);
     const unpaid = Math.max(0, taught - paid);
-    const isNear = unpaid >= BILLING_ALERT_THRESHOLD && unpaid < BILLING_CYCLE_SIZE;
-    const isDue = unpaid >= BILLING_CYCLE_SIZE;
-    const dueAmount = BILLING_CYCLE_SIZE * (Number(cls.tuitionFee) || 0);
-    return { taught, paid, unpaid, isNear, isDue, dueAmount };
+    const isNear = unpaid >= alertThreshold && unpaid < cycle;
+    const isDue = unpaid >= cycle;
+    const dueAmount = cycle * (Number(cls.tuitionFee) || 0);
+    return { cycle, taught, paid, unpaid, isNear, isDue, dueAmount };
   }
 
   function mergeById(localArr, remoteArr) {
@@ -448,7 +467,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const inRadius = distanceMeters !== null && distanceMeters <= effectiveRadius;
     const nearClass = distanceMeters !== null && distanceMeters <= Math.max(effectiveRadius * 2, 350);
 
-    const schedules = Array.isArray(cls.schedules) ? cls.schedules : [];
+    const schedules = getClassSchedules(cls);
     const todaySlots = schedules.filter((s) => Number(s.dayOfWeek) === todayDay);
     const activeSlot = todaySlots.find((s) => {
       const start = timeToMinutes(s.startTime);
@@ -580,17 +599,17 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
   function renderCycleBadgeHtml(stats) {
     if (stats.isDue) {
-      return `<span class="badge badge-danger">Đủ ${stats.unpaid}/${BILLING_CYCLE_SIZE} buổi • Cần thu tiền</span>`;
+      return `<span class="badge badge-danger">Đủ ${stats.unpaid}/${stats.cycle} buổi • Cần thu tiền</span>`;
     }
     if (stats.isNear) {
-      return `<span class="badge badge-amber">Sắp đủ 10 buổi (${stats.unpaid}/${BILLING_CYCLE_SIZE})</span>`;
+      return `<span class="badge badge-amber">Sắp đủ ${stats.cycle} buổi (${stats.unpaid}/${stats.cycle})</span>`;
     }
-    return `<span class="badge badge-neutral">Chu kỳ: ${stats.unpaid}/${BILLING_CYCLE_SIZE} buổi</span>`;
+    return `<span class="badge badge-neutral">Chu kỳ: ${stats.unpaid}/${stats.cycle} buổi</span>`;
   }
 
   function renderPaymentButtonHtml(cls, stats) {
     if (!stats.isDue) return "";
-    return `<button type="button" class="btn-paid" data-pay-class="${escapeHtml(cls.id)}">Phụ Huynh Đã Thanh Toán (-${BILLING_CYCLE_SIZE} buổi)</button>`;
+    return `<button type="button" class="btn-paid" data-pay-class="${escapeHtml(cls.id)}">Phụ Huynh Đã Thanh Toán (-${stats.cycle} buổi)</button>`;
   }
 
   function renderCycleAlerts() {
@@ -610,13 +629,13 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     container.innerHTML = alertClasses
       .map(({ cls, stats }) => {
         const desc = stats.isDue
-          ? `Đã học ${stats.unpaid} buổi chưa thanh toán (${formatVnd(stats.dueAmount)} / 10 buổi).`
-          : `Đã học ${stats.unpaid}/10 buổi — chỉ còn ${BILLING_CYCLE_SIZE - stats.unpaid} buổi nữa là đủ 10 buổi.`;
+          ? `Đã học ${stats.unpaid}/${stats.cycle} buổi chưa thanh toán (${formatVnd(stats.dueAmount)} / ${stats.cycle} buổi).`
+          : `Đã học ${stats.unpaid}/${stats.cycle} buổi — chỉ còn ${stats.cycle - stats.unpaid} buổi nữa là đủ ${stats.cycle} buổi.`;
         return `
           <div class="cycle-alert-card ${stats.isDue ? "is-due" : ""}">
             <div class="cycle-alert-head">
               <h3 class="cycle-alert-title">${escapeHtml(cls.name)}</h3>
-              <span class="badge ${stats.isDue ? "badge-danger" : "badge-amber"}">${stats.unpaid}/${BILLING_CYCLE_SIZE} buổi</span>
+              <span class="badge ${stats.isDue ? "badge-danger" : "badge-amber"}">${stats.unpaid}/${stats.cycle} buổi</span>
             </div>
             <p class="cycle-alert-desc">${escapeHtml(desc)}</p>
             ${renderPaymentButtonHtml(cls, stats)}
@@ -627,8 +646,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   }
 
   function formatScheduleSummary(schedules) {
-    if (!Array.isArray(schedules) || schedules.length === 0) return "Chưa đặt lịch dạy";
-    return schedules
+    const slots = (Array.isArray(schedules) ? schedules : []).filter(isScheduleSlot);
+    if (slots.length === 0) return "Chưa đặt lịch dạy";
+    return slots
       .slice()
       .sort((a, b) => DAY_ORDER.indexOf(Number(a.dayOfWeek)) - DAY_ORDER.indexOf(Number(b.dayOfWeek)))
       .map((s) => `${DAY_SHORT[Number(s.dayOfWeek)]} (${s.startTime}-${s.endTime})`)
@@ -802,7 +822,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     weeklyGrid.innerHTML = DAY_ORDER.map((dayNum) => {
       const slots = [];
       state.classes.forEach((cls) => {
-        (cls.schedules || []).forEach((s) => {
+        getClassSchedules(cls).forEach((s) => {
           if (Number(s.dayOfWeek) === dayNum) {
             slots.push({
               name: cls.name,
@@ -893,7 +913,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
     listEl.innerHTML = items
       .map(({ cls, stats }) => {
-        const pct = Math.min(100, Math.round((stats.unpaid / BILLING_CYCLE_SIZE) * 100));
+        const pct = Math.min(100, Math.round((stats.unpaid / stats.cycle) * 100));
         const fillClass = stats.isDue ? "is-due" : stats.isNear ? "is-near" : "";
         return `
           <div class="cycle-row">
@@ -1098,19 +1118,19 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       const cycleStats = getClassCycleStats(cls);
       if (cycleStats.isDue) {
         showToast(
-          `Đã chấm buổi! Lớp "${cls.name}" đã đủ ${cycleStats.unpaid}/10 buổi (${formatVnd(cycleStats.dueAmount)}) — cần thu học phí!`,
+          `Đã chấm buổi! Lớp "${cls.name}" đã đủ ${cycleStats.unpaid}/${cycleStats.cycle} buổi (${formatVnd(cycleStats.dueAmount)}) — cần thu học phí!`,
           4500
         );
       } else if (cycleStats.isNear) {
         showToast(
-          `Đã chấm buổi! Lớp "${cls.name}" đã học ${cycleStats.unpaid}/10 buổi (sắp đủ 10 buổi).`,
+          `Đã chấm buổi! Lớp "${cls.name}" đã học ${cycleStats.unpaid}/${cycleStats.cycle} buổi (sắp đủ ${cycleStats.cycle} buổi).`,
           4200
         );
       } else {
         showToast(
           synced
-            ? `Đã chấm buổi "${cls.name}" (${cycleStats.unpaid}/10) và lưu lên Google Sheet!`
-            : `Đã chấm buổi "${cls.name}" (${cycleStats.unpaid}/10) trên máy${state.settings.apiUrl ? " (sẽ tự đồng bộ)" : ""}!`
+            ? `Đã chấm buổi "${cls.name}" (${cycleStats.unpaid}/${cycleStats.cycle}) và lưu lên Google Sheet!`
+            : `Đã chấm buổi "${cls.name}" (${cycleStats.unpaid}/${cycleStats.cycle}) trên máy${state.settings.apiUrl ? " (sẽ tự đồng bộ)" : ""}!`
         );
       }
     } finally {
@@ -1127,14 +1147,15 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const cls = state.classes.find((c) => c.id === classId);
     if (!cls) return;
     const stats = getClassCycleStats(cls);
-    if (stats.unpaid < BILLING_CYCLE_SIZE) {
-      showToast(`Lớp "${cls.name}" mới có ${stats.unpaid}/10 buổi, chưa đủ 10 buổi để trừ.`);
+    const cycle = stats.cycle;
+    if (stats.unpaid < cycle) {
+      showToast(`Lớp "${cls.name}" mới có ${stats.unpaid}/${cycle} buổi, chưa đủ ${cycle} buổi để trừ.`);
       return;
     }
 
     const ok = await confirmDialog(
-      "Xác nhận thanh toán 10 buổi",
-      `Phụ huynh lớp "${cls.name}" đã thanh toán ${BILLING_CYCLE_SIZE} buổi (${formatVnd(stats.dueAmount)})? Số buổi chưa thu sẽ trừ ${BILLING_CYCLE_SIZE} (từ ${stats.unpaid} còn ${stats.unpaid - BILLING_CYCLE_SIZE} buổi).`,
+      `Xác nhận thanh toán ${cycle} buổi`,
+      `Phụ huynh lớp "${cls.name}" đã thanh toán ${cycle} buổi (${formatVnd(stats.dueAmount)})? Số buổi chưa thu sẽ trừ ${cycle} (từ ${stats.unpaid} còn ${stats.unpaid - cycle} buổi).`,
       "Đã thanh toán",
       true
     );
@@ -1149,14 +1170,14 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       date: getLocalDateStr(now),
       time: getLocalTimeStr(now),
       dayLabel: "Thanh toán",
-      scheduleSlot: `PAY_${BILLING_CYCLE_SIZE}`,
+      scheduleSlot: `PAY_${cycle}`,
       checkedAtIso: now.toISOString(),
       lat: null,
       lng: null,
       accuracy: null,
       distanceMeters: null,
       mapsUrl: "",
-      note: `Phụ huynh đã thanh toán ${BILLING_CYCLE_SIZE} buổi (${formatVnd(stats.dueAmount)})`
+      note: `Phụ huynh đã thanh toán ${cycle} buổi (${formatVnd(stats.dueAmount)})`
     };
 
     state.sessions.unshift(paymentRecord);
@@ -1166,8 +1187,8 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const synced = await queueAndSync({ action: "addSession", data: paymentRecord });
     showToast(
       synced
-        ? `Đã trừ ${BILLING_CYCLE_SIZE} buổi cho "${cls.name}" (còn ${stats.unpaid - BILLING_CYCLE_SIZE} buổi) và lưu Google Sheet!`
-        : `Đã trừ ${BILLING_CYCLE_SIZE} buổi cho "${cls.name}" (còn ${stats.unpaid - BILLING_CYCLE_SIZE} buổi)!`
+        ? `Đã trừ ${cycle} buổi cho "${cls.name}" (còn ${stats.unpaid - cycle} buổi) và lưu Google Sheet!`
+        : `Đã trừ ${cycle} buổi cho "${cls.name}" (còn ${stats.unpaid - cycle} buổi)!`
     );
   }
 
@@ -1199,6 +1220,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     document.getElementById("clsName").value = existingClass ? existingClass.name : "";
     document.getElementById("clsTuition").value = existingClass ? existingClass.tuitionFee : "";
     document.getElementById("clsStudentInfo").value = existingClass ? existingClass.studentInfo || "" : "";
+    document.getElementById("clsBillingCycle").value = existingClass
+      ? getClassBillingCycle(existingClass)
+      : DEFAULT_BILLING_CYCLE;
     document.getElementById("clsMapsInput").value = "";
     document.getElementById("clsLat").value =
       existingClass && existingClass.lat !== null && existingClass.lat !== undefined ? existingClass.lat : "";
@@ -1210,14 +1234,12 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     updateTuitionPreview();
 
     modalSchedules = {};
-    if (existingClass && Array.isArray(existingClass.schedules)) {
-      existingClass.schedules.forEach((s) => {
-        modalSchedules[Number(s.dayOfWeek)] = {
-          startTime: s.startTime || "18:00",
-          endTime: s.endTime || "19:30"
-        };
-      });
-    }
+    getClassSchedules(existingClass).forEach((s) => {
+      modalSchedules[Number(s.dayOfWeek)] = {
+        startTime: s.startTime || "18:00",
+        endTime: s.endTime || "19:30"
+      };
+    });
     renderScheduleInputs();
     document.getElementById("classModal").classList.remove("hidden");
   }
@@ -1263,6 +1285,8 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const tuitionRaw = document.getElementById("clsTuition").value.trim();
     const tuitionFee = Number(tuitionRaw);
     const studentInfo = document.getElementById("clsStudentInfo").value.trim();
+    const billingRaw = document.getElementById("clsBillingCycle").value.trim();
+    const billingCycle = parseInt(billingRaw, 10);
     const existing = state.classes.find((c) => c.id === id);
     const latRaw = document.getElementById("clsLat").value.trim().replace(",", ".");
     const lngRaw = document.getElementById("clsLng").value.trim().replace(",", ".");
@@ -1278,6 +1302,12 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     if (tuitionRaw === "" || Number.isNaN(tuitionFee) || tuitionFee < 0) {
       showToast("Vui lòng nhập học phí hợp lệ!");
       document.getElementById("clsTuition").focus();
+      return;
+    }
+
+    if (Number.isNaN(billingCycle) || billingCycle < 1 || billingCycle > 100) {
+      showToast("Số buổi thu tiền mỗi chu kỳ phải từ 1 đến 100.");
+      document.getElementById("clsBillingCycle").focus();
       return;
     }
 
@@ -1314,6 +1344,10 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         showToast(`Giờ kết thúc của ${DAY_SHORT[s.dayOfWeek]} phải sau giờ bắt đầu.`);
         return;
       }
+    }
+
+    if (billingCycle !== DEFAULT_BILLING_CYCLE) {
+      schedules.push({ metaType: "billing", cycleSessions: billingCycle });
     }
 
     state.savingClass = true;
@@ -1654,6 +1688,11 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       if (!chip) return;
       document.getElementById("clsTuition").value = chip.dataset.tuition;
       updateTuitionPreview();
+    });
+    document.getElementById("billingPresets").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-cycle]");
+      if (!chip) return;
+      document.getElementById("clsBillingCycle").value = chip.dataset.cycle;
     });
     document.getElementById("clsMapsInput").addEventListener("input", (e) => {
       const coords = parseCoordinatesFromInput(e.target.value);

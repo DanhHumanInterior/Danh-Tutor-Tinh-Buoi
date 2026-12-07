@@ -1,5 +1,5 @@
 {
-  "version": "1.5.2",
-  "updatedAt": "2026-12-07T12:10:00+07:00",
-  "notes": "Bỏ nút Lưu GPS hiện tại ngoài thẻ lớp, tích hợp vào mục Sửa và tối giản phần vị trí còn lấy định vị Google Maps + địa chỉ gợi nhớ."
+  "version": "1.6.0",
+  "updatedAt": "2026-12-07T12:36:00+07:00",
+  "notes": "Tuỳ chọn số buổi thu tiền riêng cho từng lớp (VD: thu mỗi 5 buổi hoặc 10 buổi)."
 }
