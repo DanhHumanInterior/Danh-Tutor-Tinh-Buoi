@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.6.1";
+  const APP_VERSION = "1.7.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
   const DEFAULT_BILLING_CYCLE = 10;
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -934,12 +934,15 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       .map(({ cls, stats }) => {
         const pct = Math.min(100, Math.round((stats.unpaid / stats.cycle) * 100));
         const fillClass = stats.isDue ? "is-due" : stats.isNear ? "is-near" : "";
+        const fee = Number(cls.tuitionFee) || 0;
+        const unpaidAmount = stats.unpaid * fee;
+        const paidAmount = stats.paid * fee;
         return `
           <div class="cycle-row">
             <div class="cycle-row-top">
               <div>
                 <strong>${escapeHtml(cls.name)}</strong>
-                <div class="hint-text">Đã học ${stats.taught} • Đã thu ${stats.paid} • Còn ${stats.unpaid} buổi</div>
+                <div class="hint-text">Đã học ${stats.taught} • Đã thu ${stats.paid}${paidAmount > 0 ? ` (${formatVnd(paidAmount)})` : ""} • Còn ${stats.unpaid} (${formatVnd(unpaidAmount)})</div>
               </div>
               ${renderCycleBadgeHtml(stats)}
             </div>
@@ -955,9 +958,16 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
   function renderHistoryTab() {
     renderBillingCycles();
+    const periodModeEl = document.getElementById("filterPeriodMode");
+    const monthFieldEl = document.getElementById("filterMonthField");
     const monthInput = document.getElementById("filterMonth");
     const classSelect = document.getElementById("filterClass");
     if (!monthInput.value) monthInput.value = getCurrentMonthStr();
+
+    const periodMode = periodModeEl ? periodModeEl.value : "all";
+    if (monthFieldEl) {
+      monthFieldEl.classList.toggle("hidden", periodMode !== "month");
+    }
 
     const prevSelected = classSelect.value || "all";
     classSelect.innerHTML =
@@ -966,7 +976,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     classSelect.value =
       Array.from(classSelect.options).some((o) => o.value === prevSelected) ? prevSelected : "all";
 
-    const selectedMonth = monthInput.value;
+    const selectedMonth = periodMode === "month" ? monthInput.value : "";
     const selectedClassId = classSelect.value;
 
     const filteredAll = state.sessions
@@ -978,23 +988,38 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       .sort((a, b) => (b.checkedAtIso || `${b.date}T${b.time}`).localeCompare(a.checkedAtIso || `${a.date}T${a.time}`));
 
     const taughtFiltered = filteredAll.filter((s) => !isPaymentRecord(s));
+    const paidFiltered = filteredAll.filter((s) => isPaymentRecord(s));
+
     const totalSessions = taughtFiltered.length;
     const totalTuition = taughtFiltered.reduce((sum, s) => sum + (Number(s.tuitionFee) || 0), 0);
+    const paidSessions = paidFiltered.reduce((sum, s) => sum + getPaidSessionUnits(s), 0);
+    const paidTuition = paidFiltered.reduce((sum, s) => sum + Math.abs(Number(s.tuitionFee) || 0), 0);
+    const remainingSessions = Math.max(0, totalSessions - paidSessions);
+    const remainingTuition = Math.max(0, totalTuition - paidTuition);
 
-    document.getElementById("summaryTotalSessions").textContent = String(totalSessions);
+    document.getElementById("summaryTotalSessions").textContent = `${totalSessions} buổi`;
     document.getElementById("summaryTotalTuition").textContent = formatVnd(totalTuition);
+    document.getElementById("summaryPaidSessions").textContent = `${paidSessions} buổi`;
+    document.getElementById("summaryPaidTuition").textContent = formatVnd(paidTuition);
+    document.getElementById("summaryRemainingTuition").textContent = formatVnd(remainingTuition);
+    document.getElementById("summaryRemainingSessions").textContent = `${remainingSessions} buổi chưa thanh toán`;
     document.getElementById("historyCountLabel").textContent = `${filteredAll.length} bản ghi`;
 
-    // Breakdown by class (taught sessions only)
+    // Breakdown by class (preserves taught history + shows paid & remaining)
     const byClass = new Map();
-    taughtFiltered.forEach((s) => {
+    filteredAll.forEach((s) => {
       const key = s.classId || s.className;
       if (!byClass.has(key)) {
-        byClass.set(key, { name: s.className, count: 0, total: 0 });
+        byClass.set(key, { name: s.className, taughtCount: 0, taughtTotal: 0, paidCount: 0, paidTotal: 0 });
       }
       const entry = byClass.get(key);
-      entry.count += 1;
-      entry.total += Number(s.tuitionFee) || 0;
+      if (isPaymentRecord(s)) {
+        entry.paidCount += getPaidSessionUnits(s);
+        entry.paidTotal += Math.abs(Number(s.tuitionFee) || 0);
+      } else {
+        entry.taughtCount += 1;
+        entry.taughtTotal += Number(s.tuitionFee) || 0;
+      }
     });
 
     const breakdownEl = document.getElementById("classBreakdownList");
@@ -1002,16 +1027,23 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       breakdownEl.innerHTML = `<p class="hint-text" style="margin:0;">Chưa có buổi dạy nào trong bộ lọc này.</p>`;
     } else {
       breakdownEl.innerHTML = Array.from(byClass.values())
-        .map(
-          (row) => `
+        .map((row) => {
+          const remCount = Math.max(0, row.taughtCount - row.paidCount);
+          const remTotal = Math.max(0, row.taughtTotal - row.paidTotal);
+          return `
           <div class="breakdown-row">
             <div>
               <strong>${escapeHtml(row.name)}</strong>
-              <div class="hint-text">${row.count} buổi</div>
+              <div class="hint-text">Đã dạy: ${row.taughtCount} buổi (${formatVnd(row.taughtTotal)})${
+            row.paidCount > 0 ? ` • Đã thu: ${row.paidCount} buổi (${formatVnd(row.paidTotal)})` : ""
+          }</div>
             </div>
-            <strong>${formatVnd(row.total)}</strong>
-          </div>`
-        )
+            <div style="text-align:right;">
+              <strong>${formatVnd(remTotal)}</strong>
+              <div class="hint-text">Còn ${remCount} buổi</div>
+            </div>
+          </div>`;
+        })
         .join("");
     }
 
@@ -1674,6 +1706,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     });
 
     // History filters & CSV
+    document.getElementById("filterPeriodMode").addEventListener("change", renderHistoryTab);
     document.getElementById("filterMonth").addEventListener("change", renderHistoryTab);
     document.getElementById("filterClass").addEventListener("change", renderHistoryTab);
     document.getElementById("exportCsvBtn").addEventListener("click", exportHistoryCsv);

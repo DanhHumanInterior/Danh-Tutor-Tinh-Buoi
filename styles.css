@@ -903,6 +903,10 @@ textarea {
   border-color: var(--primary-border);
 }
 
+.summary-card-wide {
+  grid-column: 1 / -1;
+}
+
 .summary-label {
   display: block;
   font-size: 0.8rem;

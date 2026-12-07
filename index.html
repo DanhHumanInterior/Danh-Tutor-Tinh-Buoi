@@ -154,7 +154,7 @@
         <div class="section-head section-head-lg">
           <div>
             <h2 class="section-title">Lịch sử chấm buổi &amp; Học phí</h2>
-            <p class="section-desc">Thống kê số buổi và tổng tiền theo tháng.</p>
+            <p class="section-desc">Thống kê đầy đủ buổi đã dạy, đã thanh toán và còn lại.</p>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="exportCsvBtn">Xuất CSV</button>
         </div>
@@ -169,7 +169,14 @@
 
         <div class="filter-row card">
           <div class="field">
-            <label for="filterMonth">Tháng</label>
+            <label for="filterPeriodMode">Thời gian</label>
+            <select id="filterPeriodMode">
+              <option value="all" selected>Tất cả (đồng bộ chu kỳ)</option>
+              <option value="month">Theo tháng</option>
+            </select>
+          </div>
+          <div class="field hidden" id="filterMonthField">
+            <label for="filterMonth">Chọn tháng</label>
             <input type="month" id="filterMonth" />
           </div>
           <div class="field">
@@ -182,12 +189,19 @@
 
         <div class="summary-grid" id="monthlySummaryGrid">
           <div class="summary-card">
-            <span class="summary-label">Tổng số buổi</span>
-            <strong class="summary-value" id="summaryTotalSessions">0</strong>
+            <span class="summary-label">Tổng đã dạy (lưu thống kê)</span>
+            <strong class="summary-value" id="summaryTotalSessions">0 buổi</strong>
+            <span class="hint-text" id="summaryTotalTuition">0đ</span>
           </div>
-          <div class="summary-card summary-card-accent">
-            <span class="summary-label">Tổng học phí</span>
-            <strong class="summary-value" id="summaryTotalTuition">0đ</strong>
+          <div class="summary-card">
+            <span class="summary-label">Đã thanh toán</span>
+            <strong class="summary-value" id="summaryPaidSessions">0 buổi</strong>
+            <span class="hint-text" id="summaryPaidTuition">0đ</span>
+          </div>
+          <div class="summary-card summary-card-accent summary-card-wide">
+            <span class="summary-label">Còn chưa thu</span>
+            <strong class="summary-value" id="summaryRemainingTuition">0đ</strong>
+            <span class="hint-text" id="summaryRemainingSessions">0 buổi</span>
           </div>
         </div>
 

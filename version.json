@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
-  "updatedAt": "2026-12-07T12:42:00+07:00",
-  "notes": "Chuyển thông báo chu kỳ học phí thành nút chuông nhỏ kèm badge số lượng ngay cạnh nút Cài đặt."
+  "version": "1.7.0",
+  "updatedAt": "2026-12-07T12:52:00+07:00",
+  "notes": "Đồng bộ thống kê đầy đủ tất cả các buổi đã dạy (30 buổi), tách rõ Tổng đã dạy / Đã thanh toán / Còn chưa thu."
 }
