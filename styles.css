@@ -91,23 +91,24 @@ textarea {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 14px 16px;
+  padding: 11px 13px;
   box-shadow: var(--shadow-sm);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .header-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
 .brand > div:last-child {
@@ -115,16 +116,16 @@ textarea {
 }
 
 .brand-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: #ffffff;
   border: 1px solid var(--border);
   overflow: hidden;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
 }
 
 .brand-icon-img {
@@ -136,15 +137,18 @@ textarea {
 
 .brand-title {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.06rem;
   font-weight: 800;
   letter-spacing: -0.01em;
-  line-height: 1.25;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brand-subtitle {
-  margin: 2px 0 0;
-  font-size: 0.8rem;
+  margin: 1px 0 0;
+  font-size: 0.77rem;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -154,7 +158,7 @@ textarea {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -162,16 +166,16 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 13px;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 11px;
   border: 1px solid var(--primary-border);
   background: var(--primary-soft);
   color: var(--primary);
   font-family: "Nunito", "Be Vietnam Pro", sans-serif;
   font-weight: 800;
-  font-size: 0.84rem;
+  font-size: 0.79rem;
   cursor: pointer;
   flex-shrink: 0;
   transition: transform 0.14s var(--ease-spring), background 0.15s ease;
@@ -186,8 +190,8 @@ textarea {
 }
 
 .reload-btn svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
 }
 
@@ -240,9 +244,9 @@ textarea {
 }
 
 .icon-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   border: 1px solid var(--border);
   background: var(--surface-soft);
   color: var(--text);
@@ -262,30 +266,32 @@ textarea {
 }
 
 .icon-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
 .status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 9px;
 }
 
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  max-width: 100%;
-  padding: 6px 12px;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-soft);
   color: var(--text);
-  font-size: 0.78rem;
-  font-weight: 500;
+  font-size: 0.74rem;
+  font-weight: 600;
   cursor: pointer;
   transition: transform 0.12s var(--ease-spring), background 0.15s ease;
 }
@@ -1308,6 +1314,113 @@ textarea {
   margin-bottom: 12px;
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+/* 10-Session Billing Cycle Alerts & Progress */
+.cycle-alerts-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cycle-alerts-wrap:empty {
+  display: none;
+}
+
+.cycle-alert-card {
+  border-radius: 16px;
+  padding: 12px 14px;
+  border: 1.5px solid #fde68a;
+  background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%);
+  box-shadow: var(--shadow-sm);
+}
+
+.cycle-alert-card.is-due {
+  border-color: #fb923c;
+  background: linear-gradient(135deg, #fff7ed 0%, #ffffff 100%);
+}
+
+.cycle-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cycle-alert-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.cycle-alert-desc {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: #92400e;
+}
+
+.cycle-alert-card.is-due .cycle-alert-desc {
+  color: #9a3412;
+}
+
+.cycle-row {
+  background: var(--surface-soft);
+  border-radius: 13px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+}
+
+.cycle-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cycle-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+
+.cycle-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.25s var(--ease-spring);
+}
+
+.cycle-progress-fill.is-near {
+  background: #f59e0b;
+}
+
+.cycle-progress-fill.is-due {
+  background: #ea580c;
+}
+
+.btn-paid {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: none;
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #fff;
+  font-family: "Nunito", "Be Vietnam Pro", sans-serif;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.24);
+  transition: transform 0.13s var(--ease-spring), filter 0.15s ease;
+}
+
+.btn-paid:active {
+  transform: scale(0.97);
 }
 
 .hidden {

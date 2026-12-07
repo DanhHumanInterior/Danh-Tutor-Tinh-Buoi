@@ -40,7 +40,7 @@
             <img src="icon-192.png" alt="Biểu tượng Danh Tutor" class="brand-icon-img" />
           </div>
           <div>
-            <h1 class="brand-title">Danh Tutor Tính Buổi</h1>
+            <h1 class="brand-title">Danh Tutor</h1>
             <p class="brand-subtitle" id="liveClock">Đang tải thời gian...</p>
           </div>
         </div>
@@ -102,6 +102,7 @@
     <main class="main-content">
       <!-- TAB 1: CHECK-IN -->
       <section class="tab-panel active" id="panel-checkin">
+        <div id="cycleAlertsContainer" class="cycle-alerts-wrap"></div>
         <div id="heroCheckinContainer"></div>
 
         <section class="section-block" id="otherClassesBlock">
@@ -151,6 +152,14 @@
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="exportCsvBtn">Xuất CSV</button>
         </div>
+
+        <section class="card" id="billingCyclesCard">
+          <div class="section-head">
+            <h3 class="card-title" style="margin:0;">Chu kỳ 10 buổi (Chưa thanh toán)</h3>
+            <span class="hint-text">Tự nhắc khi &ge; 8 buổi</span>
+          </div>
+          <div id="billingCyclesList" class="stack-list"></div>
+        </section>
 
         <div class="filter-row card">
           <div class="field">

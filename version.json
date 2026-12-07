@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
-  "updatedAt": "2026-12-06T19:30:00+07:00",
-  "notes": "Tự động đưa lớp gần vị trí nhất lên đầu trang khi mở app và thêm nút Tải lại (Reload) cập nhật GPS mới nhất."
+  "version": "1.5.0",
+  "updatedAt": "2026-12-07T11:20:00+07:00",
+  "notes": "Header gọn 1 hàng GPS & Google, thông báo khi sắp đủ 10 buổi và nút Phụ Huynh Đã Thanh Toán (-10 buổi)."
 }

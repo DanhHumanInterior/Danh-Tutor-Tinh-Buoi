@@ -1,8 +1,10 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "1.4.0";
+  const APP_VERSION = "1.5.0";
   const STORAGE_KEY = "danh_tutor_tinh_buoi_v1";
+  const BILLING_CYCLE_SIZE = 10;
+  const BILLING_ALERT_THRESHOLD = 8;
   const DAY_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const DAY_FULL = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -391,6 +393,31 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     }
   }
 
+  function isPaymentRecord(session) {
+    if (!session) return false;
+    const slot = String(session.scheduleSlot || "");
+    const id = String(session.id || "");
+    return slot.startsWith("PAY_") || id.startsWith("pay_");
+  }
+
+  function getPaidSessionUnits(session) {
+    const slot = String((session && session.scheduleSlot) || "");
+    const m = slot.match(/^PAY_(\d+)$/);
+    return m ? Number(m[1]) : BILLING_CYCLE_SIZE;
+  }
+
+  function getClassCycleStats(cls) {
+    const taught = state.sessions.filter((s) => s.classId === cls.id && !isPaymentRecord(s)).length;
+    const paid = state.sessions
+      .filter((s) => s.classId === cls.id && isPaymentRecord(s))
+      .reduce((sum, s) => sum + getPaidSessionUnits(s), 0);
+    const unpaid = Math.max(0, taught - paid);
+    const isNear = unpaid >= BILLING_ALERT_THRESHOLD && unpaid < BILLING_CYCLE_SIZE;
+    const isDue = unpaid >= BILLING_CYCLE_SIZE;
+    const dueAmount = BILLING_CYCLE_SIZE * (Number(cls.tuitionFee) || 0);
+    return { taught, paid, unpaid, isNear, isDue, dueAmount };
+  }
+
   function mergeById(localArr, remoteArr) {
     const map = new Map();
     localArr.forEach((item) => map.set(item.id, item));
@@ -430,7 +457,9 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       return nowMinutes >= start - 90 && nowMinutes <= end + 90;
     });
 
-    const todaySessions = state.sessions.filter((s) => s.classId === cls.id && s.date === todayDate);
+    const todaySessions = state.sessions.filter(
+      (s) => s.classId === cls.id && s.date === todayDate && !isPaymentRecord(s)
+    );
 
     let tier = 7;
     let matchType = "none";
@@ -496,7 +525,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   function renderLiveClock() {
     const now = new Date();
     const el = document.getElementById("liveClock");
-    el.textContent = `${DAY_FULL[now.getDay()]}, ${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()} • ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    el.textContent = `${DAY_SHORT[now.getDay()]}, ${pad2(now.getDate())}/${pad2(now.getMonth() + 1)} • ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
   }
 
   function renderGpsStatus() {
@@ -506,13 +535,13 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
 
     if (state.gps.status === "loading") {
       dot.classList.add("dot-loading");
-      txt.textContent = "Đang định vị GPS...";
+      txt.textContent = "Đang định vị...";
     } else if (state.gps.status === "ok") {
       dot.classList.add("dot-ok");
-      txt.textContent = `GPS đã sẵn sàng (±${state.gps.accuracy}m)`;
+      txt.textContent = `GPS ±${state.gps.accuracy}m`;
     } else {
       dot.classList.add("dot-err");
-      txt.textContent = state.gps.errorMsg || "Chưa có GPS (bấm thử lại)";
+      txt.textContent = "GPS lỗi (thử lại)";
     }
   }
 
@@ -525,14 +554,14 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       dot.classList.add("dot-warn");
       txt.textContent =
         state.pendingQueue.length > 0
-          ? `Lưu máy (${state.pendingQueue.length} chờ nối Google)`
-          : "Chưa nối Google Sheet";
+          ? `Lưu máy (${state.pendingQueue.length})`
+          : "Chưa nối Google";
       return;
     }
 
     if (state.syncing) {
       dot.classList.add("dot-loading");
-      txt.textContent = "Đang đồng bộ Danhxaynha...";
+      txt.textContent = "Đang đồng bộ...";
       return;
     }
 
@@ -546,7 +575,55 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     }
 
     dot.classList.add("dot-ok");
-    txt.textContent = "Đã nối Google Danhxaynha";
+    txt.textContent = "Google Danhxaynha";
+  }
+
+  function renderCycleBadgeHtml(stats) {
+    if (stats.isDue) {
+      return `<span class="badge badge-danger">Đủ ${stats.unpaid}/${BILLING_CYCLE_SIZE} buổi • Cần thu tiền</span>`;
+    }
+    if (stats.isNear) {
+      return `<span class="badge badge-amber">Sắp đủ 10 buổi (${stats.unpaid}/${BILLING_CYCLE_SIZE})</span>`;
+    }
+    return `<span class="badge badge-neutral">Chu kỳ: ${stats.unpaid}/${BILLING_CYCLE_SIZE} buổi</span>`;
+  }
+
+  function renderPaymentButtonHtml(cls, stats) {
+    if (!stats.isDue) return "";
+    return `<button type="button" class="btn-paid" data-pay-class="${escapeHtml(cls.id)}">Phụ Huynh Đã Thanh Toán (-${BILLING_CYCLE_SIZE} buổi)</button>`;
+  }
+
+  function renderCycleAlerts() {
+    const container = document.getElementById("cycleAlertsContainer");
+    if (!container) return;
+
+    const alertClasses = state.classes
+      .map((cls) => ({ cls, stats: getClassCycleStats(cls) }))
+      .filter((item) => item.stats.isNear || item.stats.isDue)
+      .sort((a, b) => b.stats.unpaid - a.stats.unpaid);
+
+    if (alertClasses.length === 0) {
+      container.innerHTML = "";
+      return;
+    }
+
+    container.innerHTML = alertClasses
+      .map(({ cls, stats }) => {
+        const desc = stats.isDue
+          ? `Đã học ${stats.unpaid} buổi chưa thanh toán (${formatVnd(stats.dueAmount)} / 10 buổi).`
+          : `Đã học ${stats.unpaid}/10 buổi — chỉ còn ${BILLING_CYCLE_SIZE - stats.unpaid} buổi nữa là đủ 10 buổi.`;
+        return `
+          <div class="cycle-alert-card ${stats.isDue ? "is-due" : ""}">
+            <div class="cycle-alert-head">
+              <h3 class="cycle-alert-title">${escapeHtml(cls.name)}</h3>
+              <span class="badge ${stats.isDue ? "badge-danger" : "badge-amber"}">${stats.unpaid}/${BILLING_CYCLE_SIZE} buổi</span>
+            </div>
+            <p class="cycle-alert-desc">${escapeHtml(desc)}</p>
+            ${renderPaymentButtonHtml(cls, stats)}
+          </div>
+        `;
+      })
+      .join("");
   }
 
   function formatScheduleSummary(schedules) {
@@ -564,6 +641,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const todayList = document.getElementById("todaySessionsList");
     const todayBadge = document.getElementById("todayCountBadge");
 
+    renderCycleAlerts();
     const ranked = getRankedMatches();
 
     if (ranked.length === 0) {
@@ -643,6 +721,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       );
 
       if (!isEditingNote) {
+        const heroCycleStats = getClassCycleStats(cls);
         heroContainer.innerHTML = `
           <div class="hero-card ${cardClass}">
             <div class="hero-top-row">
@@ -662,6 +741,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
               <span class="badge badge-green">${formatVnd(cls.tuitionFee)} / buổi</span>
               <span class="badge ${activeMatch.inRadius || activeMatch.nearClass ? "badge-green" : "badge-blue"}">${escapeHtml(distText)}</span>
               <span class="badge ${activeSlot ? "badge-amber" : "badge-neutral"}">${escapeHtml(slotText)}</span>
+              ${renderCycleBadgeHtml(heroCycleStats)}
             </div>
             ${alreadyHtml}
             <input type="text" class="checkin-note-input" id="checkinNoteInput" value="${escapeHtml(state.draftCheckinNote)}" placeholder="Ghi chú buổi học (tuỳ chọn, VD: Dạy bù, ôn thi...)" autocomplete="off" />
@@ -677,6 +757,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         .map((m) => {
           const dStr = m.distanceMeters !== null ? formatDistance(m.distanceMeters) : "Chưa rõ vị trí";
           const checkedCount = m.todaySessions.length;
+          const cycleStats = getClassCycleStats(m.cls);
           return `
             <div class="item-card">
               <div class="item-top">
@@ -688,7 +769,8 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
               </div>
               <div class="item-actions">
                 <span class="badge badge-neutral">${formatVnd(m.cls.tuitionFee)}</span>
-                ${checkedCount > 0 ? `<span class="badge badge-green">Đã chấm hôm nay (${checkedCount})</span>` : ""}
+                ${renderCycleBadgeHtml(cycleStats)}
+                ${checkedCount > 0 ? `<span class="badge badge-green">Hôm nay (${checkedCount})</span>` : ""}
                 <button type="button" class="btn btn-outline btn-xs" data-select-class="${escapeHtml(m.cls.id)}">Đưa lên trên</button>
               </div>
             </div>
@@ -697,10 +779,10 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         .join("");
     }
 
-    // Today's checked-in sessions
+    // Today's checked-in sessions (exclude payment markers)
     const todayDate = getLocalDateStr();
     const todaySessions = state.sessions
-      .filter((s) => s.date === todayDate)
+      .filter((s) => s.date === todayDate && !isPaymentRecord(s))
       .slice()
       .sort((a, b) => (b.checkedAtIso || "").localeCompare(a.checkedAtIso || ""));
 
@@ -765,6 +847,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       .map((cls) => {
         const hasGps = cls.lat !== null && cls.lat !== undefined && cls.lng !== null && cls.lng !== undefined;
         const mapsUrl = hasGps ? `https://maps.google.com/?q=${cls.lat},${cls.lng}` : "";
+        const cycleStats = getClassCycleStats(cls);
         return `
           <div class="item-card">
             <div class="item-top">
@@ -787,11 +870,49 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
               }
             </p>
             <div class="item-actions">
+              ${renderCycleBadgeHtml(cycleStats)}
               <button type="button" class="btn btn-outline btn-xs" data-edit-class="${escapeHtml(cls.id)}">Sửa</button>
               <button type="button" class="btn btn-soft btn-xs" data-update-gps-class="${escapeHtml(cls.id)}">Lưu GPS hiện tại</button>
               ${hasGps ? `<a class="btn btn-outline btn-xs" href="${mapsUrl}" target="_blank" rel="noopener">Mở Map</a>` : ""}
               <button type="button" class="btn btn-danger-soft btn-xs" data-delete-class="${escapeHtml(cls.id)}">Xoá</button>
             </div>
+            ${renderPaymentButtonHtml(cls, cycleStats)}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderBillingCycles() {
+    const listEl = document.getElementById("billingCyclesList");
+    if (!listEl) return;
+
+    if (state.classes.length === 0) {
+      listEl.innerHTML = `<p class="hint-text" style="margin:0;">Chưa có lớp nào để theo dõi.</p>`;
+      return;
+    }
+
+    const items = state.classes
+      .map((cls) => ({ cls, stats: getClassCycleStats(cls) }))
+      .sort((a, b) => b.stats.unpaid - a.stats.unpaid);
+
+    listEl.innerHTML = items
+      .map(({ cls, stats }) => {
+        const pct = Math.min(100, Math.round((stats.unpaid / BILLING_CYCLE_SIZE) * 100));
+        const fillClass = stats.isDue ? "is-due" : stats.isNear ? "is-near" : "";
+        return `
+          <div class="cycle-row">
+            <div class="cycle-row-top">
+              <div>
+                <strong>${escapeHtml(cls.name)}</strong>
+                <div class="hint-text">Đã học ${stats.taught} • Đã thu ${stats.paid} • Còn ${stats.unpaid} buổi</div>
+              </div>
+              ${renderCycleBadgeHtml(stats)}
+            </div>
+            <div class="cycle-progress-track">
+              <div class="cycle-progress-fill ${fillClass}" style="width:${pct}%"></div>
+            </div>
+            ${renderPaymentButtonHtml(cls, stats)}
           </div>
         `;
       })
@@ -799,6 +920,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   }
 
   function renderHistoryTab() {
+    renderBillingCycles();
     const monthInput = document.getElementById("filterMonth");
     const classSelect = document.getElementById("filterClass");
     if (!monthInput.value) monthInput.value = getCurrentMonthStr();
@@ -813,7 +935,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     const selectedMonth = monthInput.value;
     const selectedClassId = classSelect.value;
 
-    const filtered = state.sessions
+    const filteredAll = state.sessions
       .filter((s) => {
         if (selectedMonth && !(s.date || "").startsWith(selectedMonth)) return false;
         if (selectedClassId !== "all" && s.classId !== selectedClassId) return false;
@@ -821,16 +943,17 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       })
       .sort((a, b) => (b.checkedAtIso || `${b.date}T${b.time}`).localeCompare(a.checkedAtIso || `${a.date}T${a.time}`));
 
-    const totalSessions = filtered.length;
-    const totalTuition = filtered.reduce((sum, s) => sum + (Number(s.tuitionFee) || 0), 0);
+    const taughtFiltered = filteredAll.filter((s) => !isPaymentRecord(s));
+    const totalSessions = taughtFiltered.length;
+    const totalTuition = taughtFiltered.reduce((sum, s) => sum + (Number(s.tuitionFee) || 0), 0);
 
     document.getElementById("summaryTotalSessions").textContent = String(totalSessions);
     document.getElementById("summaryTotalTuition").textContent = formatVnd(totalTuition);
-    document.getElementById("historyCountLabel").textContent = `${totalSessions} bản ghi`;
+    document.getElementById("historyCountLabel").textContent = `${filteredAll.length} bản ghi`;
 
-    // Breakdown by class
+    // Breakdown by class (taught sessions only)
     const byClass = new Map();
-    filtered.forEach((s) => {
+    taughtFiltered.forEach((s) => {
       const key = s.classId || s.className;
       if (!byClass.has(key)) {
         byClass.set(key, { name: s.className, count: 0, total: 0 });
@@ -859,15 +982,16 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     }
 
     const historyList = document.getElementById("historyList");
-    if (filtered.length === 0) {
+    if (filteredAll.length === 0) {
       historyList.innerHTML = `<div class="empty-state"><p style="margin:0;">Không có buổi dạy nào được ghi nhận.</p></div>`;
     } else {
-      historyList.innerHTML = filtered.map(renderSessionCard).join("");
+      historyList.innerHTML = filteredAll.map(renderSessionCard).join("");
     }
   }
 
   function renderSessionCard(s) {
-    const hasCoords = s.lat !== null && s.lat !== undefined && s.lng !== null && s.lng !== undefined && s.lat !== "";
+    const isPay = isPaymentRecord(s);
+    const hasCoords = !isPay && s.lat !== null && s.lat !== undefined && s.lng !== null && s.lng !== undefined && s.lat !== "";
     const mapsUrl = s.mapsUrl || (hasCoords ? `https://maps.google.com/?q=${s.lat},${s.lng}` : "");
     const pendingIds = new Set(
       state.pendingQueue.filter((q) => q.action === "addSession" && q.data).map((q) => q.data.id)
@@ -881,14 +1005,18 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
             <h3 class="item-title">${escapeHtml(s.className)}</h3>
             <p class="item-sub">
               ${escapeHtml(s.dayLabel || "")} • ${escapeHtml(formatDisplayDate(s.date))} lúc <strong>${escapeHtml((s.time || "").slice(0, 5))}</strong>
-              ${s.scheduleSlot ? `• Ca ${escapeHtml(s.scheduleSlot)}` : ""}
+              ${isPay ? `• <strong>Đã thanh toán (-${getPaidSessionUnits(s)} buổi)</strong>` : s.scheduleSlot ? `• Ca ${escapeHtml(s.scheduleSlot)}` : ""}
             </p>
           </div>
-          <span class="badge badge-green">${formatVnd(s.tuitionFee)}</span>
+          <span class="badge ${isPay ? "badge-amber" : "badge-green"}">${
+            isPay ? `-${getPaidSessionUnits(s)} buổi` : formatVnd(s.tuitionFee)
+          }</span>
         </div>
         <div class="item-actions">
           ${
-            hasCoords
+            isPay
+              ? `<span class="badge badge-amber">Thanh toán học phí</span>`
+              : hasCoords
               ? `<a class="badge badge-blue" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">
                    GPS: ${Number(s.lat).toFixed(4)}, ${Number(s.lng).toFixed(4)}
                    ${s.distanceMeters !== null && s.distanceMeters !== undefined && s.distanceMeters !== "" ? ` (${formatDistance(Number(s.distanceMeters))})` : ""}
@@ -918,6 +1046,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
   // --- Actions ---
   async function handleCheckin() {
     if (state.checkingIn) return;
+    renderCycleAlerts();
     const ranked = getRankedMatches();
     const match =
       (state.manualSelectedClassId && ranked.find((m) => m.cls.id === state.manualSelectedClassId)) ||
@@ -974,11 +1103,24 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       renderAll();
 
       const synced = await queueAndSync({ action: "addSession", data: session });
-      showToast(
-        synced
-          ? `Đã chấm buổi "${cls.name}" và lưu lên Google Sheet!`
-          : `Đã chấm buổi "${cls.name}" trên máy${state.settings.apiUrl ? " (sẽ tự đồng bộ)" : ""}!`
-      );
+      const cycleStats = getClassCycleStats(cls);
+      if (cycleStats.isDue) {
+        showToast(
+          `Đã chấm buổi! Lớp "${cls.name}" đã đủ ${cycleStats.unpaid}/10 buổi (${formatVnd(cycleStats.dueAmount)}) — cần thu học phí!`,
+          4500
+        );
+      } else if (cycleStats.isNear) {
+        showToast(
+          `Đã chấm buổi! Lớp "${cls.name}" đã học ${cycleStats.unpaid}/10 buổi (sắp đủ 10 buổi).`,
+          4200
+        );
+      } else {
+        showToast(
+          synced
+            ? `Đã chấm buổi "${cls.name}" (${cycleStats.unpaid}/10) và lưu lên Google Sheet!`
+            : `Đã chấm buổi "${cls.name}" (${cycleStats.unpaid}/10) trên máy${state.settings.apiUrl ? " (sẽ tự đồng bộ)" : ""}!`
+        );
+      }
     } finally {
       state.checkingIn = false;
       const freshBtn = document.getElementById("doCheckinBtn");
@@ -987,6 +1129,54 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
         freshBtn.textContent = "CHẤM BUỔI NGAY";
       }
     }
+  }
+
+  async function handleMarkParentPaid(classId) {
+    const cls = state.classes.find((c) => c.id === classId);
+    if (!cls) return;
+    const stats = getClassCycleStats(cls);
+    if (stats.unpaid < BILLING_CYCLE_SIZE) {
+      showToast(`Lớp "${cls.name}" mới có ${stats.unpaid}/10 buổi, chưa đủ 10 buổi để trừ.`);
+      return;
+    }
+
+    const ok = await confirmDialog(
+      "Xác nhận thanh toán 10 buổi",
+      `Phụ huynh lớp "${cls.name}" đã thanh toán ${BILLING_CYCLE_SIZE} buổi (${formatVnd(stats.dueAmount)})? Số buổi chưa thu sẽ trừ ${BILLING_CYCLE_SIZE} (từ ${stats.unpaid} còn ${stats.unpaid - BILLING_CYCLE_SIZE} buổi).`,
+      "Đã thanh toán",
+      true
+    );
+    if (!ok) return;
+
+    const now = new Date();
+    const paymentRecord = {
+      id: uid("pay"),
+      classId: cls.id,
+      className: cls.name,
+      tuitionFee: -stats.dueAmount,
+      date: getLocalDateStr(now),
+      time: getLocalTimeStr(now),
+      dayLabel: "Thanh toán",
+      scheduleSlot: `PAY_${BILLING_CYCLE_SIZE}`,
+      checkedAtIso: now.toISOString(),
+      lat: null,
+      lng: null,
+      accuracy: null,
+      distanceMeters: null,
+      mapsUrl: "",
+      note: `Phụ huynh đã thanh toán ${BILLING_CYCLE_SIZE} buổi (${formatVnd(stats.dueAmount)})`
+    };
+
+    state.sessions.unshift(paymentRecord);
+    saveState();
+    renderAll();
+
+    const synced = await queueAndSync({ action: "addSession", data: paymentRecord });
+    showToast(
+      synced
+        ? `Đã trừ ${BILLING_CYCLE_SIZE} buổi cho "${cls.name}" (còn ${stats.unpaid - BILLING_CYCLE_SIZE} buổi) và lưu Google Sheet!`
+        : `Đã trừ ${BILLING_CYCLE_SIZE} buổi cho "${cls.name}" (còn ${stats.unpaid - BILLING_CYCLE_SIZE} buổi)!`
+    );
   }
 
   // --- Class Modal & Form ---
@@ -1185,7 +1375,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
     document.getElementById(id).classList.add("hidden");
   }
 
-  function confirmDialog(title, message, okLabel = "Xoá") {
+  function confirmDialog(title, message, okLabel = "Xoá", isPrimary = false) {
     return new Promise((resolve) => {
       const modal = document.getElementById("confirmModal");
       const titleEl = document.getElementById("confirmModalTitle");
@@ -1197,6 +1387,7 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       titleEl.textContent = title;
       msgEl.textContent = message;
       okBtn.textContent = okLabel;
+      okBtn.className = isPrimary ? "btn btn-primary" : "btn btn-danger";
       modal.classList.remove("hidden");
 
       const finish = (result) => {
@@ -1414,18 +1605,23 @@ function doPost(e){try{const b=JSON.parse((e&&e.postData&&e.postData.contents)||
       }
     });
 
-    // Session deletion (on both Check-in today list & History list)
+    // Payment (-10 sessions) & session deletion across all tabs
     document.body.addEventListener("click", async (e) => {
+      const payBtn = e.target.closest("[data-pay-class]");
+      if (payBtn) {
+        await handleMarkParentPaid(payBtn.dataset.payClass);
+        return;
+      }
       const delBtn = e.target.closest("[data-delete-session]");
       if (!delBtn) return;
       const id = delBtn.dataset.deleteSession;
-      const ok = await confirmDialog("Xoá buổi dạy", "Bạn có chắc muốn xoá bản ghi chấm buổi này?");
+      const ok = await confirmDialog("Xoá bản ghi", "Bạn có chắc muốn xoá bản ghi này?");
       if (!ok) return;
       state.sessions = state.sessions.filter((s) => s.id !== id);
       saveState();
       renderAll();
       await queueAndSync({ action: "deleteSession", id });
-      showToast("Đã xoá bản ghi buổi học.");
+      showToast("Đã xoá bản ghi.");
     });
 
     // History filters & CSV
